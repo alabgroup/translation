@@ -66,6 +66,8 @@
     transition: opacity 260ms ease;
   }
   #now.waiting { color: var(--label-3); font-style: italic; }
+  /* CJK has no true italic; the browser would shear the glyphs instead. */
+  :lang(zh) #now.waiting { font-style: normal; }
 
   .status { display: flex; align-items: center; gap: 10px; color: var(--label-2); font-size: 14px; }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--label-3); flex: none; }
@@ -94,7 +96,7 @@
   </div>
 {% else %}
   <div id="now" class="waiting">{{ t.tap }}</div>
-  <div class="status" id="status"><span class="pulse"></span><span id="statusText"></span></div>
+  <div class="status" id="status" hidden><span class="pulse"></span><span id="statusText"></span></div>
   <button id="start" type="button">{{ t.start }}</button>
   <p class="hint" id="hint">{{ t.hint }}</p>
 {% endif %}
@@ -173,6 +175,7 @@ startBtn.addEventListener("click", async () => {
   try { await player.play(); } catch (e) {}
   started = true;
   startBtn.hidden = true;
+  statusEl.hidden = false;
   nowEl.textContent = T.listening;
   setStatus(T.waiting, true);
 });

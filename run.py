@@ -86,6 +86,8 @@ def main():
     parser.add_argument("--replay-seconds", type=float, metavar="SECONDS",
                         help="How much of the recording to play")
     parser.add_argument("--port", type=int, help="Serve on this port (overrides config.PORT)")
+    parser.add_argument("--no-autoscale", action="store_true",
+                        help="Keep the Whisper model fixed instead of stepping it down under load")
     parser.add_argument("--no-speech", action="store_true", help="Subtitles only, no spoken translation")
     args = parser.parse_args()
 
@@ -107,6 +109,8 @@ def main():
         config.SPEECH_SAVE_CLIPS = True     # keep clips so the run can be heard back
     if args.port:
         config.PORT = args.port
+    if args.no_autoscale:
+        autoscale.set_enabled(False)
     if args.no_speech:
         config.SPEECH_ENABLED = False
 
