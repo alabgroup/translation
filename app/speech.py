@@ -13,12 +13,18 @@ voice speeds up, and a sentence that could only start too long after it was
 said is skipped rather than played late.
 
 Synthesis uses the macOS `say` command: no install, no model download, and
-voices for every language Passage ships. Its rate is words per minute and
-scales Chinese voices the same way.
+voices for every language Passage ships.
+
+There are two ways to speed up (SPEECH_CATCHUP). "rate" asks the voice to talk
+faster, which pushes `say` into a clipped, robotic delivery past ~230 wpm.
+"tempo" always synthesises at the natural rate, then time-stretches the
+finished clip with ffmpeg's atempo filter, which keeps the pitch and the
+voice's own phrasing and only shortens the audio.
 """
 
 import json
 import queue
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -30,21 +36,29 @@ import config
 from app import audio, transcript
 
 
-def choose_rate(backlog):
-    """Speaking rate for a sentence that must wait `backlog` seconds to start.
-
-    Natural pace while the listener is keeping up, rising linearly to the
-    maximum as the backlog approaches SPEECH_CATCHUP_FULL.
-    """
+def _catchup_share(backlog):
+    """0 while the listener keeps up, rising linearly to 1 at SPEECH_CATCHUP_FULL."""
     low, high = config.SPEECH_CATCHUP_START, config.SPEECH_CATCHUP_FULL
     if backlog <= low:
-        share = 0.0
-    elif backlog >= high:
-        share = 1.0
-    else:
-        share = (backlog - low) / (high - low)
+        return 0.0
+    if backlog >= high:
+        return 1.0
+    return (backlog - low) / (high - low)
+
+
+def choose_rate(backlog):
+    """Speaking rate ("rate" catch-up) for a sentence `backlog` seconds behind."""
     base, top = config.SPEECH_BASE_RATE, config.SPEECH_MAX_RATE
-    return round(base + share * (top - base))
+    return round(base + _catchup_share(backlog) * (top - base))
+
+
+def choose_tempo(backlog):
+    """Time-stretch factor ("tempo" catch-up) for a clip `backlog` seconds behind."""
+    return round(1.0 + _catchup_share(backlog) * (config.SPEECH_MAX_TEMPO - 1.0), 2)
+
+
+def tempo_available():
+    return shutil.which("ffmpeg") is not None
 
 
 def place(ready, busy_until, said_at, clip_seconds):
@@ -77,13 +91,30 @@ def _synthesize(text, voice, rate):
     return data, seconds
 
 
+def _stretch(data, tempo):
+    """Shorten a WAV clip by `tempo` without changing its pitch. Returns (bytes, seconds)."""
+    with tempfile.TemporaryDirectory() as folder:
+        source, out = Path(folder) / "in.wav", Path(folder) / "out.wav"
+        source.write_bytes(data)
+        subprocess.run(
+            ["ffmpeg", "-loglevel", "error", "-y", "-i", str(source),
+             "-filter:a", f"atempo={tempo}", "-c:a", "pcm_s16le", str(out)],
+            check=True, capture_output=True, timeout=30,
+        )
+        stretched = out.read_bytes()
+        with wave.open(str(out), "rb") as wav:
+            seconds = wav.getnframes() / wav.getframerate()
+    return stretched, seconds
+
+
 class Channel:
     """One language's voice: a queue, a worker, and the clips it produced."""
 
-    def __init__(self, language, voice, synthesize=_synthesize, clock=None):
+    def __init__(self, language, voice, synthesize=_synthesize, clock=None, stretch=_stretch):
         self.language = language
         self.voice = voice
         self._synthesize = synthesize
+        self._stretch = stretch
         self._clock = clock or audio.timeline_now
         self._queue = queue.Queue()
         self._lock = threading.Lock()
@@ -100,10 +131,18 @@ class Channel:
 
     def process(self, text, start, end):
         """Synthesize and schedule one sentence. Returns the log record."""
-        queued_at = self._now(end)
-        rate = choose_rate(self._busy_until - queued_at)
+        by_tempo = config.SPEECH_CATCHUP == "tempo"
+        backlog = self._busy_until - self._now(end)
+        rate = config.SPEECH_BASE_RATE if by_tempo else choose_rate(backlog)
         began = time.monotonic()
         data, seconds = self._synthesize(text, self.voice, rate)
+        tempo = 1.0
+        if by_tempo:
+            # Measured after synthesis, so the factor reflects the backlog the
+            # clip will actually face, not the one when the sentence arrived.
+            tempo = choose_tempo(self._busy_until - self._now(end))
+            if tempo > 1.0:
+                data, seconds = self._stretch(data, tempo)
         synth = time.monotonic() - began
         ready = self._now(end)
         play_start, busy_until, lag, skipped = place(ready, self._busy_until, end, seconds)
@@ -114,7 +153,7 @@ class Channel:
                 "language": self.language, "seq": self._seq, "text": text,
                 "said_start": round(start, 2), "said_end": round(end, 2),
                 "ready": round(ready, 2), "synth_seconds": round(synth, 2),
-                "rate": rate, "clip_seconds": round(seconds, 2),
+                "rate": rate, "tempo": tempo, "clip_seconds": round(seconds, 2),
                 "play_start": round(play_start, 2), "lag": round(lag, 2),
                 "skipped": skipped,
             }
@@ -145,7 +184,8 @@ class Channel:
                 text, start, end = self._queue.get()
                 try:
                     record = self.process(text, start, end)
-                    state = "skipped" if record["skipped"] else f"rate {record['rate']}"
+                    state = ("skipped" if record["skipped"]
+                             else f"rate {record['rate']}, tempo {record['tempo']}x")
                     print(f"  [voice {self.language}] {record['clip_seconds']:.1f}s clip, "
                           f"{record['lag']:.1f}s behind, {state}")
                 except Exception as error:   # one bad sentence must not kill the voice
@@ -175,6 +215,10 @@ def _log(record, data):
 
 def start():
     """Start a voice for every target language that has one configured."""
+    if config.SPEECH_CATCHUP == "tempo" and not tempo_available():
+        print("[speech] ffmpeg not found - catching up by speaking rate instead "
+              "(brew install ffmpeg for pitch-preserving tempo)")
+        config.SPEECH_CATCHUP = "rate"
     for language in config.TARGET_LANGS:
         voice = config.SPEECH_VOICES.get(language)
         if voice and language not in _channels:

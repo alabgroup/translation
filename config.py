@@ -193,7 +193,12 @@ SPEECH_SAMPLE_RATE = 22050
 # listener falls behind: natural pace below CATCHUP_START seconds of backlog,
 # full speed at CATCHUP_FULL.
 SPEECH_BASE_RATE = 200
-SPEECH_MAX_RATE = 280
+SPEECH_MAX_RATE = 280           # "rate" catch-up only.
+# How the voice catches up: "tempo" time-stretches the finished clip with
+# ffmpeg, keeping pitch and natural phrasing; "rate" makes the voice talk
+# faster. Falls back to "rate" when ffmpeg is not installed.
+SPEECH_CATCHUP = "tempo"
+SPEECH_MAX_TEMPO = 1.4          # "tempo" catch-up: 1.4x = the same headroom as 200 -> 280 wpm.
 SPEECH_CATCHUP_START = 1.5
 SPEECH_CATCHUP_FULL = 6.0
 # A sentence that could only start this long after it was said is skipped:

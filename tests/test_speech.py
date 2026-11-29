@@ -19,6 +19,8 @@ def pacing(monkeypatch):
     monkeypatch.setattr(config, "SPEECH_CATCHUP_START", 2.0)
     monkeypatch.setattr(config, "SPEECH_CATCHUP_FULL", 8.0)
     monkeypatch.setattr(config, "SPEECH_MAX_LAG_SECONDS", 15.0)
+    monkeypatch.setattr(config, "SPEECH_MAX_TEMPO", 1.4)
+    monkeypatch.setattr(config, "SPEECH_CATCHUP", "rate")
 
 
 class TestChooseRate:
@@ -33,6 +35,15 @@ class TestChooseRate:
     def test_never_exceeds_the_maximum(self, pacing):
         assert speech.choose_rate(8.0) == 240
         assert speech.choose_rate(60.0) == 240
+
+
+class TestChooseTempo:
+    def test_no_stretch_while_keeping_up(self, pacing):
+        assert speech.choose_tempo(0.0) == 1.0
+
+    def test_stretches_linearly_up_to_the_maximum(self, pacing):
+        assert speech.choose_tempo(5.0) == 1.2
+        assert speech.choose_tempo(30.0) == 1.4
 
 
 class TestPlace:
@@ -69,8 +80,20 @@ def channel(pacing, transcript, monkeypatch):
         rates.append(rate)
         return b"RIFF", len(text.split()) * 0.5
 
-    made = speech.Channel("Spanish", "Paulina", synthesize=synthesize, clock=clock)
-    made.clock, made.rates = clock, rates
+    tempos = []
+
+    def stretch(data, tempo):
+        tempos.append(tempo)
+        return data, stretch.last_seconds / tempo
+
+    def synth_and_remember(text, voice, rate):
+        data, seconds = synthesize(text, voice, rate)
+        stretch.last_seconds = seconds
+        return data, seconds
+
+    made = speech.Channel("Spanish", "Paulina", synthesize=synth_and_remember,
+                          clock=clock, stretch=stretch)
+    made.clock, made.rates, made.tempos = clock, rates, tempos
     return made
 
 
@@ -83,6 +106,23 @@ class TestChannel:
                             start=3.0 * n, end=3.0 * (n + 1))
         assert channel.rates[0] == 180
         assert channel.rates[-1] > channel.rates[0]
+
+    def test_tempo_mode_keeps_the_voice_at_natural_pace(self, channel, monkeypatch):
+        monkeypatch.setattr(config, "SPEECH_CATCHUP", "tempo")
+        for n in range(5):
+            channel.clock.now = 3.0 * (n + 1)
+            record = channel.process(
+                "uno dos tres cuatro cinco seis siete ocho nueve diez once doce",
+                start=3.0 * n, end=3.0 * (n + 1))
+        assert set(channel.rates) == {180}            # never asks the voice to rush
+        assert channel.tempos and channel.tempos[-1] > 1.0
+        assert record["clip_seconds"] == round(6.0 / record["tempo"], 2)
+
+    def test_tempo_mode_leaves_clips_alone_when_keeping_up(self, channel, monkeypatch):
+        monkeypatch.setattr(config, "SPEECH_CATCHUP", "tempo")
+        channel.clock.now = 2.0
+        assert channel.process("hola", 0.0, 1.0)["tempo"] == 1.0
+        assert channel.tempos == []
 
     def test_skipped_clips_are_not_served(self, channel, monkeypatch):
         monkeypatch.setattr(config, "SPEECH_MAX_LAG_SECONDS", 1.0)
@@ -138,3 +178,20 @@ class TestListenerApi:
     def test_listen_pages_render(self, client):
         assert "Español" in client.get("/listen").get_data(as_text=True)
         assert "Empezar a escuchar" in client.get("/listen/spanish").get_data(as_text=True)
+
+
+def test_stretch_shortens_a_real_clip_without_changing_rate(tmp_path):
+    """Runs ffmpeg for real when it is installed: atempo must shorten the clip."""
+    if not speech.tempo_available():
+        pytest.skip("ffmpeg not installed")
+    import io, wave
+    import numpy as np
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(22050)
+        tone = (np.sin(np.arange(22050 * 2) * 2 * np.pi * 220 / 22050) * 8000).astype(np.int16)
+        wav.writeframes(tone.tobytes())
+    data, seconds = speech._stretch(buffer.getvalue(), 1.25)
+    assert abs(seconds - 1.6) < 0.05
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        assert wav.getframerate() == 22050

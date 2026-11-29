@@ -56,7 +56,9 @@ def summarise(records):
         said = sum(r["said_end"] - r["said_start"] for r in rows)
         spoken = sum(r["clip_seconds"] for r in played)
         lag = quantiles([r["lag"] for r in played])
-        sped = sum(1 for r in played if r["rate"] > rows[0]["rate"]) if played else 0
+        base_rate = min(r["rate"] for r in rows)
+        sped = sum(1 for r in played if r["rate"] > base_rate or r.get("tempo", 1.0) > 1.0)
+        tempos = [r.get("tempo", 1.0) for r in played if r.get("tempo", 1.0) > 1.0]
         print(f"\n{language}: {len(rows)} sentences, {len(rows) - len(played)} skipped "
               f"({(len(rows) - len(played)) / max(1, len(rows)):.0%})")
         print(f"  lag behind speaker (start of clip after sentence ends): "
@@ -65,7 +67,8 @@ def summarise(records):
         print(f"  speech length vs English: {spoken / max(said, 1e-9):.2f}x "
               f"({spoken:.0f}s spoken for {said:.0f}s said)")
         print(f"  synthesis: median {statistics.median(r['synth_seconds'] for r in rows):.2f}s; "
-              f"sped up for {sped}/{len(played)} sentences, top rate {max(r['rate'] for r in rows)} wpm")
+              f"sped up for {sped}/{len(played)} sentences, top rate {max(r['rate'] for r in rows)} wpm"
+              + (f", tempo median {statistics.median(tempos):.2f}x max {max(tempos):.2f}x" if tempos else ""))
     return by_lang
 
 
