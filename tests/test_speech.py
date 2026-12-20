@@ -171,6 +171,11 @@ class TestListenerApi:
         assert response.status_code == 200 and response.mimetype == "audio/wav"
         assert client.get("/api/speech/Spanish/9.wav").status_code == 404
 
+    def test_clips_carry_the_english_they_came_from(self, client, monkeypatch):
+        speech.speak("Hello.", {"Spanish": "Hola."}, 0.0, 1.0)
+        text, start, end, source = speech.channel("Spanish")._queue.get_nowait()
+        assert (text, source) == ("Hola.", "Hello.")
+
     def test_unknown_language_is_404(self, client):
         assert client.get("/api/speech/klingon").status_code == 404
         assert client.get("/listen/klingon").status_code == 404

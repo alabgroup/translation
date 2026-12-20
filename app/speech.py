@@ -122,14 +122,14 @@ class Channel:
         self._seq = 0
         self._busy_until = 0.0
 
-    def submit(self, text, start, end):
-        self._queue.put((text, start, end))
+    def submit(self, text, start, end, source=""):
+        self._queue.put((text, start, end, source))
 
     def _now(self, fallback):
         now = self._clock()
         return fallback if now is None else now
 
-    def process(self, text, start, end):
+    def process(self, text, start, end, source=""):
         """Synthesize and schedule one sentence. Returns the log record."""
         by_tempo = config.SPEECH_CATCHUP == "tempo"
         backlog = self._busy_until - self._now(end)
@@ -151,6 +151,7 @@ class Channel:
             self._seq += 1
             record = {
                 "language": self.language, "seq": self._seq, "text": text,
+                "source": source,
                 "said_start": round(start, 2), "said_end": round(end, 2),
                 "ready": round(ready, 2), "synth_seconds": round(synth, 2),
                 "rate": rate, "tempo": tempo, "clip_seconds": round(seconds, 2),
@@ -181,9 +182,9 @@ class Channel:
     def start(self):
         def loop():
             while True:
-                text, start, end = self._queue.get()
+                text, start, end, source = self._queue.get()
                 try:
-                    record = self.process(text, start, end)
+                    record = self.process(text, start, end, source)
                     state = ("skipped" if record["skipped"]
                              else f"rate {record['rate']}, tempo {record['tempo']}x")
                     print(f"  [voice {self.language}] {record['clip_seconds']:.1f}s clip, "
@@ -231,7 +232,7 @@ def speak(text, translations, start, end):
     for language, translated in translations.items():
         channel = _channels.get(language)
         if channel is not None and translated.strip():
-            channel.submit(translated, start, end)
+            channel.submit(translated, start, end, source=text)
 
 
 def channel(language):

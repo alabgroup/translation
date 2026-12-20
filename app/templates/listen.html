@@ -69,6 +69,13 @@
   /* CJK has no true italic; the browser would shear the glyphs instead. */
   :lang(zh) #now.waiting { font-style: normal; }
 
+  /* The English it came from, so a bilingual listener can check the translation. */
+  #source {
+    margin-top: -14px;
+    color: var(--label-2); font-size: 16px; line-height: 1.45;
+    padding-left: 12px; border-left: 2px solid color-mix(in oklab, var(--accent) 55%, transparent);
+  }
+  #source:empty { display: none; }
   .status { display: flex; align-items: center; gap: 10px; color: var(--label-2); font-size: 14px; }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--label-3); flex: none; }
   .live .pulse { background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
@@ -96,6 +103,7 @@
   </div>
 {% else %}
   <div id="now" class="waiting">{{ t.tap }}</div>
+  <div id="source" lang="en"></div>
   <div class="status" id="status" hidden><span class="pulse"></span><span id="statusText"></span></div>
   <button id="start" type="button">{{ t.start }}</button>
   <p class="hint" id="hint">{{ t.hint }}</p>
@@ -158,6 +166,7 @@ function playNext() {
   player.play().catch(() => { playing = false; setStatus(T.resume, false); startBtn.hidden = false; });
   nowEl.classList.remove("waiting");
   nowEl.textContent = clip.text;
+  document.getElementById("source").textContent = clip.source || "";
   const now = timelineNow();
   const behind = now == null ? null : Math.max(0, now - clip.said_end);
   setStatus(behind == null ? T.live : `${T.live} · ${T.behind.replace("{s}", behind.toFixed(0))}`, true);

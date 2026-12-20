@@ -182,8 +182,8 @@ RECORD_AUDIO = False
 # System Settings > Accessibility > Spoken Content > System Voice > Manage Voices.
 SPEECH_ENABLED = True
 SPEECH_VOICES = {
-    "Spanish": "Paulina",       # es_MX
-    "Chinese": "Tingting",      # zh_CN, Mandarin
+    "Spanish": "Eddy (Spanish (Mexico))",          # male, es_MX
+    "Chinese": "Eddy (Chinese (China mainland))",  # male, Mandarin
     "Portuguese": "Luciana",    # pt_BR
     "French": "Thomas",         # fr_FR
     "Arabic": "Majed",

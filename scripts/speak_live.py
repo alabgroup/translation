@@ -54,6 +54,7 @@ def main():
     parser.add_argument("--port", type=int, default=8001)
     args = parser.parse_args()
 
+    config.SPEECH_SAVE_CLIPS = True     # keep every clip to hear back afterwards
     for channel_language in speech.start():
         speech.channel(channel_language)._clock = clock
     threading.Thread(target=follow, args=(args.source,), daemon=True).start()
