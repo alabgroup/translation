@@ -193,6 +193,7 @@ SPEECH_SAMPLE_RATE = 22050
 # voice model that sounds far more natural; it needs the kokoro package, so run
 # with .venv-tts (see scripts/speak_live.py --engine kokoro).
 SPEECH_ENGINE = "say"
+KOKORO_SPEED = 1.15                    # Kokoro's natural pace reads slow for a sermon.
 KOKORO_VOICES = {
     "Spanish": ("e", "em_alex"),       # male
     "Chinese": ("z", "zm_yunjian"),    # male, Mandarin

@@ -127,7 +127,8 @@ def _synthesize_kokoro(text, voice, rate):
         if pipeline is None:
             pipeline = _kokoro[code] = KPipeline(lang_code=code, repo_id="hexgrad/Kokoro-82M")
         chunks = [np.asarray(audio) for _, _, audio in
-                  pipeline(text, voice=name, speed=rate / config.SPEECH_BASE_RATE)]
+                  pipeline(text, voice=name,
+                           speed=config.KOKORO_SPEED * rate / config.SPEECH_BASE_RATE)]
     pcm = (np.clip(np.concatenate(chunks), -1, 1) * 32767).astype(np.int16)
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav:
