@@ -75,6 +75,11 @@ NAME_MATCH_CUTOFF = 0.84     # Higher is stricter. Below ~0.8 it over-corrects.
 # Unfiltered they reset the overlay's clear timer, so subtitles never blank.
 MAX_NO_SPEECH_PROB = 0.6     # Reject a segment Whisper itself doubts is speech.
 MIN_AVG_LOGPROB = -1.0       # Reject low-confidence output.
+# Whisper can loop on short or sung audio ("Jesus." x100 for 3 s of sound).
+# Back-to-back repeats beyond MAX_REPEATS are cut, and anything still longer
+# than anyone could say (MAX_WORDS_PER_SECOND, plus a little slack) is dropped.
+MAX_REPEATS = 3
+MAX_WORDS_PER_SECOND = 6.0
 
 # Exact matches (case- and punctuation-insensitive) that are dropped outright.
 # Only phrases meaningless on their own as a whole utterance belong here.
