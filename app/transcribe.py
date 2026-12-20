@@ -1,6 +1,7 @@
 """Speech-to-text using faster-whisper, running locally on the CPU."""
 
 import os
+import re
 import threading
 
 # HuggingFace's Xet download backend can hang at zero bytes on first fetch.
@@ -51,6 +52,48 @@ def _is_hallucination(text):
     return cleaned in config.HALLUCINATION_PHRASES
 
 
+def collapse_repeats(text, keep=None):
+    """Cut a word or short phrase repeated back to back down to `keep` copies.
+
+    Whisper sometimes loops on short or sung audio and returns "Jesus." a
+    hundred times for three seconds of sound. A congregation really does say
+    "Jesus, Jesus, Jesus", so a few repeats are kept; a runaway loop is not.
+    Phrases of up to four words are checked, longest first.
+    """
+    keep = config.MAX_REPEATS if keep is None else keep
+    words = text.split()
+    if len(words) <= keep:
+        return text
+
+    def key(word):
+        return re.sub(r"[^\w']", "", word.lower())
+
+    for size in range(4, 0, -1):
+        out, i = [], 0
+        while i < len(words):
+            unit = [key(w) for w in words[i:i + size]]
+            if len(unit) < size or not all(unit):
+                out.append(words[i])
+                i += 1
+                continue
+            run = 1
+            while [key(w) for w in words[i + run * size:i + (run + 1) * size]] == unit:
+                run += 1
+            if run > keep:
+                out.extend(words[i:i + keep * size])
+                i += run * size
+            else:
+                out.append(words[i])
+                i += 1
+        words = out
+    return " ".join(words)
+
+
+def too_many_words(text, seconds):
+    """True when the text has more words than anyone could say in `seconds`."""
+    return len(text.split()) > config.MAX_WORDS_PER_SECOND * seconds + 4
+
+
 def transcribe(audio):
     """Transcribe one utterance. Returns stripped text, or '' if nothing was said."""
     # Use whatever model is currently active, not necessarily config.WHISPER_MODEL:
@@ -78,7 +121,12 @@ def transcribe(audio):
         if text:
             kept.append(text)
 
-    joined = " ".join(kept).strip()
+    joined = collapse_repeats(" ".join(kept).strip())
+    seconds = len(audio) / config.SAMPLE_RATE if hasattr(audio, "__len__") else None
+    if seconds is not None and too_many_words(joined, seconds):
+        print(f"[whisper] dropped {len(joined.split())} words for {seconds:.1f}s of audio "
+              f"(a Whisper loop): {joined[:60]}...")
+        return ""
     # A stock phrase is only a hallucination when it is the entire utterance;
     # "thank you" inside a real sentence is fine.
     if not joined or _is_hallucination(joined):
