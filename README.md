@@ -336,6 +336,10 @@ written in the listener's language and shows the English under each line. The
 port answers only the listener page and audio, so it is safe to expose through
 a tunnel such as `cloudflared tunnel --url http://localhost:8001`.
 
+To make it reachable from anywhere, `scripts/go_live.sh` starts the voices,
+opens a Cloudflare tunnel, and points https://janetlee.me/passage at it; Ctrl+C
+stops both and marks that page offline.
+
 Play the audio through headphones, never the Mac's speakers: the microphone
 would transcribe the translated voice.
 
