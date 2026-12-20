@@ -311,3 +311,36 @@ fetch models by hand, set that variable too.
 
 **Microphone permission.** macOS prompts on first run. If it never prompts, enable
 the terminal app under System Settings → Privacy & Security → Microphone.
+
+## Spoken translation (prototype)
+
+Passage can also speak each translation aloud, for listeners with headphones.
+`scripts/speak_live.py` follows a running service (its `/api/lines`), voices
+each new line, and serves a phone page per language — no second Whisper or
+Argos runs, so the subtitles are unaffected.
+
+```bash
+# Natural neural voices (Kokoro-82M, runs locally). One-time setup:
+brew install espeak-ng
+python3.11 -m venv .venv-tts
+.venv-tts/bin/pip install kokoro soundfile "misaki[zh]" flask waitress sounddevice faster-whisper
+
+# During a service, alongside run.py:
+PYTHONPATH=. .venv-tts/bin/python scripts/speak_live.py --engine kokoro
+# or, with the built-in macOS voices and no extra install:
+PYTHONPATH=. .venv/bin/python scripts/speak_live.py
+```
+
+Listeners open `http://<this-mac>:8001/listen` and tap start. The page is
+written in the listener's language and shows the English under each line. The
+port answers only the listener page and audio, so it is safe to expose through
+a tunnel such as `cloudflared tunnel --url http://localhost:8001`.
+
+Play the audio through headphones, never the Mac's speakers: the microphone
+would transcribe the translated voice.
+
+The voice keeps pace with the speaker: it speeds up (pitch-preserving, via
+ffmpeg) as it falls behind, and skips a sentence that could only start more
+than `SPEECH_MAX_LAG_SECONDS` after it was said. `run.py --replay <wav>` replays
+a recorded service in real time to measure this, and `scripts/speech_report.py`
+summarises the lag and renders what a listener would have heard.

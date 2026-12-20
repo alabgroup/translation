@@ -16,6 +16,7 @@ import threading
 import time
 import urllib.request
 
+from flask import abort, request
 from waitress import serve
 
 import config
@@ -23,6 +24,17 @@ from app import speech
 from app.server import app
 
 _began = time.monotonic()
+
+# This process may be exposed publicly (e.g. through a tunnel), so it answers
+# only the listener page and its audio - never the control endpoints the
+# shared Flask app also defines.
+LISTENER_PATHS = ("/listen", "/api/speech/", "/static/", "/health")
+
+
+@app.before_request
+def listener_only():
+    if not request.path.startswith(LISTENER_PATHS):
+        abort(404)
 
 
 def clock():
