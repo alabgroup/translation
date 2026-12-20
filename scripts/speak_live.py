@@ -52,7 +52,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", default="http://localhost:8000")
     parser.add_argument("--port", type=int, default=8001)
+    parser.add_argument("--engine", choices=["say", "kokoro"], default=config.SPEECH_ENGINE)
     args = parser.parse_args()
+    config.SPEECH_ENGINE = args.engine
 
     config.SPEECH_SAVE_CLIPS = True     # keep every clip to hear back afterwards
     for channel_language in speech.start():

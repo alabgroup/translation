@@ -189,6 +189,14 @@ SPEECH_VOICES = {
     "Arabic": "Majed",
 }
 SPEECH_SAMPLE_RATE = 22050
+# "say" uses the macOS voices above. "kokoro" uses Kokoro-82M, a local neural
+# voice model that sounds far more natural; it needs the kokoro package, so run
+# with .venv-tts (see scripts/speak_live.py --engine kokoro).
+SPEECH_ENGINE = "say"
+KOKORO_VOICES = {
+    "Spanish": ("e", "em_alex"),       # male
+    "Chinese": ("z", "zm_yunjian"),    # male, Mandarin
+}
 # Words per minute for `say`. The voice speeds up from BASE toward MAX as the
 # listener falls behind: natural pace below CATCHUP_START seconds of backlog,
 # full speed at CATCHUP_FULL.

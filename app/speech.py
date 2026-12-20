@@ -107,6 +107,37 @@ def _stretch(data, tempo):
     return stretched, seconds
 
 
+_kokoro = {}
+_kokoro_lock = threading.Lock()
+
+
+def _synthesize_kokoro(text, voice, rate):
+    """Render with Kokoro-82M, a small neural voice model run locally.
+
+    `voice` is (language code, Kokoro voice), e.g. ("e", "em_alex"). The
+    pipeline is loaded once per language and reused. Needs the kokoro package
+    (see .venv-tts); speed scales like `say`'s words per minute.
+    """
+    import io
+    import numpy as np
+    from kokoro import KPipeline
+    code, name = voice
+    with _kokoro_lock:
+        pipeline = _kokoro.get(code)
+        if pipeline is None:
+            pipeline = _kokoro[code] = KPipeline(lang_code=code, repo_id="hexgrad/Kokoro-82M")
+        chunks = [np.asarray(audio) for _, _, audio in
+                  pipeline(text, voice=name, speed=rate / config.SPEECH_BASE_RATE)]
+    pcm = (np.clip(np.concatenate(chunks), -1, 1) * 32767).astype(np.int16)
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24000)
+        wav.writeframes(pcm.tobytes())
+    return buffer.getvalue(), len(pcm) / 24000
+
+
 class Channel:
     """One language's voice: a queue, a worker, and the clips it produced."""
 
@@ -220,10 +251,13 @@ def start():
         print("[speech] ffmpeg not found - catching up by speaking rate instead "
               "(brew install ffmpeg for pitch-preserving tempo)")
         config.SPEECH_CATCHUP = "rate"
+    kokoro = config.SPEECH_ENGINE == "kokoro"
+    voices = config.KOKORO_VOICES if kokoro else config.SPEECH_VOICES
+    synthesize = _synthesize_kokoro if kokoro else _synthesize
     for language in config.TARGET_LANGS:
-        voice = config.SPEECH_VOICES.get(language)
+        voice = voices.get(language)
         if voice and language not in _channels:
-            _channels[language] = Channel(language, voice).start()
+            _channels[language] = Channel(language, voice, synthesize=synthesize).start()
     return list(_channels)
 
 
