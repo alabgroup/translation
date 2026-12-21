@@ -279,6 +279,38 @@ much worse is `small` than `large-v3`", which is what decides whether to change
 `WHISPER_MODEL`. Absolute accuracy needs a human-written transcript — to get
 that, transcribe a few minutes by hand and compare against `en.txt`.
 
+### Translation quality
+
+`eval_translation.py` scores the step after transcription: given the English,
+how good is the Spanish and Chinese on screen. Run it before and after changing
+the translation backend; one score on its own says little.
+
+The test set is [`evals/translation.tsv`](evals/translation.tsv), one English
+sentence per row. It opens in Coda, Sheets or Excel. Two kinds of column per
+language:
+
+- **`terms_<Language>`**: words that must appear, separated by `|`, such as
+  the standard Bible spelling of a name (`Moisés`, `摩西`). These are scored
+  straight away, as **term accuracy**.
+- **`ref_<Language>`**: a translation written by a fluent speaker. Rows that
+  have one are scored with **chrF** (0–100, character overlap with the
+  reference, which works for Chinese without word splitting). These start
+  blank: ask a bilingual member of the congregation to fill them in. Have
+  them translate the English from scratch rather than correct the app's
+  output, or the reference ends up agreeing with the app.
+
+```bash
+pip install sacrebleu                               # once
+python eval_translation.py                          # score with Argos
+python eval_translation.py --from-run output/20261220-101500
+    # add a real service's sentences to the test set (references blank)
+```
+
+Each run writes `output/eval-translation/<time>-<backend>/results.tsv`, a
+review sheet with the worst lines first (missing names, then lowest chrF), and
+`summary.json`. To try another translation engine, add it to `BACKENDS` in
+`eval_translation.py` and run with `--backend`.
+
 ## Tests
 
 ```bash
