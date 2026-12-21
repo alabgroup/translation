@@ -25,7 +25,7 @@ import modal
 
 SERMON_URL = ("https://mcdn.podbean.com/mf/web/4rvj26q56bw5wiug/"
               "261206_Laugh-at-the-Time-to-Come.mp3")
-GPU = "L4"
+GPU = "A10G"   # L4s never started for this account (see modal_gpu_probe.py)
 
 image = (
     modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.11")

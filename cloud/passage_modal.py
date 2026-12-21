@@ -8,7 +8,7 @@ Two parts, deployed together with `modal deploy cloud/passage_modal.py`:
   (listeners, the OBS overlay, the host's audio) through to the GPU, but only
   while a service is running. A listener tab or OBS window left open all
   week therefore never wakes the GPU.
-* ``engine`` - an L4 GPU running the unchanged ``run.py`` (Whisper, Argos,
+* ``engine`` - a GPU (A10G, else T4) running the unchanged ``run.py`` (Whisper, Argos,
   Kokoro voices), taking its audio from the host page instead of a
   microphone. It keeps the service marked as running while audio arrives
   and shuts itself down 15 minutes after the audio stops.
@@ -30,7 +30,8 @@ from pathlib import Path
 import modal
 
 REPO = Path(__file__).resolve().parent.parent
-GPU = "L4"
+# L4s never started for this account (GPU probe, 2026-12-21); A10G and T4 start in seconds.
+GPU = ["A10G", "T4"]
 PORT = 8000
 IDLE_SHUTDOWN_SECONDS = 15 * 60     # No host audio this long ends the service.
 START_GRACE_SECONDS = 20 * 60       # Time from "Start" to the first audio.
