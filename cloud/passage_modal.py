@@ -95,9 +95,42 @@ def _token(pin):
 @modal.web_server(PORT, startup_timeout=600)
 def engine():
     os.chdir("/passage")
-    subprocess.Popen([sys.executable, "-u", "run.py", "--no-autoscale"],
-                     env={**os.environ, "PYTHONPATH": "/passage"})
+    _report("container started")
+    proc = subprocess.Popen([sys.executable, "-u", "run.py", "--no-autoscale"],
+                            env={**os.environ, "PYTHONPATH": "/passage"},
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    threading.Thread(target=_relay_output, args=(proc,), daemon=True).start()
     threading.Thread(target=_keep_alive_while_audio, daemon=True).start()
+
+
+_recent = []
+
+
+def _report(line):
+    """Keep the engine's last lines in shared state, where the front door's
+    /debug page (host only) can show them: the only window into a container
+    that fails before it can answer a request."""
+    _recent.append(f"{time.strftime('%H:%M:%S')} {line.rstrip()}"[:300])
+    del _recent[:-80]
+    try:
+        state["engine_log"] = list(_recent)
+    except Exception:
+        pass
+
+
+def _relay_output(proc):
+    last_push = 0.0
+    for line in proc.stdout:
+        print(line, end="", flush=True)
+        _recent.append(f"{time.strftime('%H:%M:%S')} {line.rstrip()}"[:300])
+        del _recent[:-80]
+        if time.time() - last_push > 3 or "error" in line.lower() or "Traceback" in line:
+            last_push = time.time()
+            try:
+                state["engine_log"] = list(_recent)
+            except Exception:
+                pass
+    _report(f"run.py exited with code {proc.wait()}")
 
 
 def _keep_alive_while_audio():
@@ -190,6 +223,18 @@ def front():
                                  "running": True})
         except httpx.HTTPError:
             return JSONResponse({"ready": False, "running": True})
+
+    @web.get("/debug")
+    async def debug(request: Request):
+        """Host only: the engine's recent output and the shared state."""
+        if not authed(request):
+            return JSONResponse({"error": "host PIN needed"}, status_code=401)
+        now = time.time()
+        return JSONResponse({
+            "running_for_another_s": round((await state.get.aio("running_until") or 0) - now),
+            "live": (await state.get.aio("live_until") or 0) > now,
+            "engine_log": await state.get.aio("engine_log") or [],
+        })
 
     @web.post("/end")
     async def end(request: Request):
