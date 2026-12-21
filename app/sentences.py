@@ -33,10 +33,20 @@ class SentenceBuffer:
 
     @staticmethod
     def _is_complete(text):
-        return bool(text) and text.rstrip()[-1:] in config.SENTENCE_ENDINGS
+        text = text.rstrip()
+        # Whisper writes "..." where a forced cut stopped the speaker
+        # mid-sentence. It ends in ".", but it is the opposite of a full stop:
+        # hold it for the rest. (A real trail-off still shows once
+        # MAX_HOLD_SECONDS passes. The single "\u2026" character still closes.)
+        if text.endswith("..."):
+            return False
+        return bool(text) and text[-1:] in config.SENTENCE_ENDINGS
 
     def _pending_text(self):
-        return " ".join(self._parts).strip()
+        # Drop the "..." from a cut-off piece once its continuation arrives,
+        # so the translator sees one sentence, not two halves.
+        parts = [p.rstrip().removesuffix("...").rstrip() for p in self._parts[:-1]]
+        return " ".join([*parts, *self._parts[-1:]]).strip()
 
     def _take(self):
         """Return and clear whatever is held. Caller must hold the lock."""

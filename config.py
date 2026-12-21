@@ -12,7 +12,7 @@ BLOCK_SECONDS = 0.1        # Size of each captured audio block.
 SILENCE_RMS = 0.010        # Below this RMS a block counts as silence.
 SILENCE_SECONDS = 0.7      # Silence needed to close an utterance.
 MIN_UTTERANCE_SECONDS = 1.0
-MAX_UTTERANCE_SECONDS = 12.0
+MAX_UTTERANCE_SECONDS = 8.0     # 12 gave ~36-word lines and ~16 s delay on a real sermon; 8 gave 26 words, ~11 s.
 # Past MAX_UTTERANCE_SECONDS, wait for the next word gap instead of cutting
 # instantly - the hard cutoff used to slice through the middle of a word.
 # This bounds how much longer that can take before cutting anyway.
