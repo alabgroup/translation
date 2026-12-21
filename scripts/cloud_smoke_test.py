@@ -54,15 +54,18 @@ def main(front, seconds=75, start=600):
                           "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"],
                          check=True, capture_output=True).stdout
 
+    form = "application/x-www-form-urlencoded"
+    post("/start", urllib.parse.urlencode({"pin": "wrong-pin"}).encode(), form)
+    results["wrong_pin_logged_in"] = any(c.name == "passage_host" for c in jar)
+    post("/start", urllib.parse.urlencode({"pin": pin}).encode(), form)
+    results["logged_in"] = any(c.name == "passage_host" for c in jar)
+    post("/end", b"", form)                 # start from a clean "off", whatever came before
+    time.sleep(4)
     results["status_before"] = json.loads(get("/status")[1])
     results["overlay_while_off"] = get("/api/lines")[0]          # 503, without waking the GPU
-    log(f"before start: {results['status_before']}")
+    log(f"off: {results['status_before']}, overlay answers {results['overlay_while_off']}")
 
-    code, _ = post("/start", urllib.parse.urlencode({"pin": "wrong-pin"}).encode(),
-                   "application/x-www-form-urlencoded")
-    results["wrong_pin_logged_in"] = any(c.name == "passage_host" for c in jar)
-    post("/start", urllib.parse.urlencode({"pin": pin}).encode(), "application/x-www-form-urlencoded")
-    results["logged_in"] = any(c.name == "passage_host" for c in jar)
+    post("/start", urllib.parse.urlencode({"pin": pin}).encode(), form)
     log(f"started; logged in: {results['logged_in']}")
 
     def engine_log(tail=25):
