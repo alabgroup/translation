@@ -81,6 +81,8 @@ Useful flags:
 | `--device "CABLE Output"` | Pick an input by name or index |
 | `--model medium` | Override the Whisper model size |
 | `--no-audio` | Serve the pages only, without capturing audio |
+| `--replay sermon.wav` | Feed a recorded 16 kHz WAV at real-time pace instead of a mic — rehearse on any machine, no audio device needed |
+| `--no-autoscale` | Keep the Whisper model fixed (useful when comparing runs) |
 
 Press Ctrl+C to stop.
 

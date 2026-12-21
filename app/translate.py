@@ -141,13 +141,7 @@ class Translator:
 
             # Warm up off the audio thread, refreshing stanza's resource index
             # for this package so the first real sentence does not hit it.
-            global _refreshing_stanza
-            _refresh_stanza_resources(code)
-            _refreshing_stanza = True
-            try:
-                translation.translate("Amen.")
-            finally:
-                _refreshing_stanza = False
+            _warm_up_refreshing(code, translation)
             with self._lock:
                 self._translations[name] = translation
                 config.TARGET_LANGS[name] = code
@@ -213,9 +207,16 @@ class Translator:
 
         # Load the sentence splitter and translation models now, while the
         # operator is still at the laptop, rather than on the first sentence
-        # of the service.
+        # of the service. A package downloaded moments ago gets the same
+        # one-time stanza refresh add_language does, instead of failing startup
+        # on a fresh machine. Only then: refreshing needs the network, so doing
+        # it on any failure would turn a working offline setup into a broken one.
         for name, translation in self._translations.items():
-            translation.translate("Amen.")
+            code = config.TARGET_LANGS[name]
+            if code in missing:
+                _warm_up_refreshing(code, translation)
+            else:
+                translation.translate("Amen.")
 
         print(f"[argos] ready: {', '.join(self._translations)}")
         return self
@@ -228,6 +229,17 @@ class Translator:
             name: _apply_fixes(name, translation.translate(text))
             for name, translation in active
         }
+
+
+def _warm_up_refreshing(code, translation):
+    """First translation for a package whose stanza index must be replaced."""
+    global _refreshing_stanza
+    _refresh_stanza_resources(code)
+    _refreshing_stanza = True
+    try:
+        translation.translate("Amen.")
+    finally:
+        _refreshing_stanza = False
 
 
 def _apply_fixes(language, text):

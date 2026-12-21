@@ -77,6 +77,14 @@ def main():
     parser.add_argument("--device", help="Input device name or index (overrides config.INPUT_DEVICE)")
     parser.add_argument("--model", help="Whisper model size (overrides config.WHISPER_MODEL)")
     parser.add_argument("--no-audio", action="store_true", help="Serve the pages only, skip the mic")
+    parser.add_argument("--replay", metavar="WAV",
+                        help="Feed a recorded 16 kHz WAV in real time instead of the mic")
+    parser.add_argument("--replay-start", type=float, default=0.0, metavar="SECONDS",
+                        help="Where in the recording to start")
+    parser.add_argument("--replay-seconds", type=float, metavar="SECONDS",
+                        help="How much of the recording to play")
+    parser.add_argument("--no-autoscale", action="store_true",
+                        help="Keep the Whisper model fixed instead of stepping it down under load")
     args = parser.parse_args()
 
     if args.list_devices:
@@ -89,6 +97,15 @@ def main():
         config.INPUT_DEVICE = int(args.device) if args.device.isdigit() else args.device
     if args.model:
         config.WHISPER_MODEL = args.model
+    if args.replay:
+        # Rehearse without a mic: the pipeline cannot tell a replayed
+        # recording from live input, so timings and lag are honest.
+        config.INPUT_DEVICE = audio.FILE_PREFIX + args.replay
+        audio.set_device(config.INPUT_DEVICE)
+        audio.REPLAY_START_SECONDS = args.replay_start
+        audio.REPLAY_SECONDS = args.replay_seconds
+    if args.no_autoscale:
+        autoscale.set_enabled(False)
 
     start_server()
     print(f"\nControl page:  http://localhost:{config.PORT}/")
