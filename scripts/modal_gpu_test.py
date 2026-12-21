@@ -16,6 +16,8 @@ import json
 import re
 import statistics
 import subprocess
+import time
+import threading
 import sys
 from pathlib import Path
 
@@ -124,30 +126,60 @@ def _subtitle_delays(log, records):
     return delays[:len(records)]
 
 
+def _stage(message):
+    """Print a timestamped progress line; Modal streams it to the workflow log live."""
+    print(f"[gpu-test {time.strftime('%H:%M:%S')}] {message}", flush=True)
+
+
 @app.function(image=image, gpu=GPU, timeout=3600)
 def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
     import os
+    _stage(f"container up on {GPU}; writing {len(proto_files)} source files")
     for rel, data in proto_files.items():
         path = Path(PROTO) / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     os.chdir(PROTO)
 
+    _stage("downloading the sermon")
     subprocess.run(["curl", "-sL", "-o", "/tmp/sermon.mp3", SERMON_URL], check=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "/tmp/sermon.mp3", "-ac", "1",
                     "-ar", "16000", "-sample_fmt", "s16", "/tmp/sermon.wav"], check=True)
+    _stage("preparing the translation models")
     _prepare_argos()
     Path("/tmp/runner.py").write_text(RUNNER)
 
-    run_log = subprocess.run(
+    # Stream the pipeline's output as it runs, so the workflow log shows
+    # progress instead of nothing until the end. A run that overruns is
+    # stopped and still reported on, rather than losing everything.
+    _stage(f"replaying {seconds}s from {start}s with Whisper {model}")
+    proc = subprocess.Popen(
         [sys.executable, "-u", "-W", "ignore", "/tmp/runner.py", model,
          "--replay", "/tmp/sermon.wav", "--replay-start", str(start),
          "--replay-seconds", str(seconds), "--no-autoscale"],
-        capture_output=True, text=True, timeout=seconds + 900,
-        env={**os.environ, "PYTHONPATH": PROTO},
-    ).stdout
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+        env={**os.environ, "PYTHONPATH": PROTO, "PYTHONUNBUFFERED": "1"},
+    )
+    deadline = time.monotonic() + seconds + 900
+    lines = []
+    killer = threading.Timer(seconds + 900, proc.kill)
+    killer.start()
+    for line in proc.stdout:
+        lines.append(line)
+        print(line, end="", flush=True)
+    proc.wait()
+    killer.cancel()
+    run_log = "".join(lines)
+    _stage(f"pipeline exited with code {proc.returncode}"
+           + (" (stopped: ran past its time limit)" if time.monotonic() > deadline else ""))
 
-    run_dir = max(Path(PROTO, "output").glob("2*"), key=lambda p: p.stat().st_mtime)
+    runs = list(Path(PROTO, "output").glob("2*"))
+    if not runs:
+        _stage("no run output was written; returning the log only")
+        return {"run.log": run_log.encode(),
+                "summary.json": json.dumps({"pass": False, "error": "pipeline wrote no output",
+                                            "exit_code": proc.returncode}, indent=2).encode()}
+    run_dir = max(runs, key=lambda p: p.stat().st_mtime)
     report = subprocess.run(
         [sys.executable, "-W", "ignore", "scripts/speech_report.py", str(run_dir),
          "--source", "/tmp/sermon.wav", "--start", str(start)],
@@ -191,10 +223,12 @@ def main(proto_dir: str = "../proto", out: str = "gpu-test",
         if p.is_file() and ".git" not in p.parts and "output" not in p.parts
         and p.suffix in {".py", ".txt", ".html", ".css", ".js", ".svg", ".woff2", ".json"}
     }
+    print(f"Sending {len(proto_files)} files; building the image can take 10+ minutes the first time.", flush=True)
     files = replay.remote(proto_files, start, seconds, model)
     out_dir = Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, data in files.items():
         (out_dir / name).write_bytes(data)
     print(files["summary.json"].decode())
-    print(files["report.txt"].decode())
+    if "report.txt" in files:
+        print(files["report.txt"].decode())

@@ -26,7 +26,7 @@ concurrency:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - name: Check the Modal token is configured
         env:
@@ -42,16 +42,17 @@ jobs:
         with:
           path: main
 
-      - uses: actions/checkout@v4
-        with:
-          ref: audio-out-prototype
-          path: proto
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - run: pip install modal
+
+      - name: Show Modal's view of this account
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: modal app list || true
 
       - name: Replay ten minutes of the 2026-12-06 sermon on a GPU
         working-directory: main
@@ -59,7 +60,7 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: |
-          modal run scripts/modal_gpu_test.py --proto-dir ../proto --out ../results \
+          PYTHONUNBUFFERED=1 modal run scripts/modal_gpu_test.py --proto-dir . --out ../results \
             --model "${{ github.event.inputs.model || 'small' }}" 2>&1 | tee ../modal.log
           exit ${PIPESTATUS[0]}
 
