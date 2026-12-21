@@ -65,13 +65,32 @@ def main(front, seconds=75, start=600):
     results["logged_in"] = any(c.name == "passage_host" for c in jar)
     log(f"started; logged in: {results['logged_in']}")
 
-    began = time.time()
+    def engine_log(tail=25):
+        code, body = get("/debug")
+        if code != 200:
+            return [f"/debug answered {code}"]
+        return json.loads(body).get("engine_log", [])[-tail:]
+
+    began, shown = time.time(), 0
     while True:
-        ready = json.loads(get("/ready", timeout=30)[1])
+        try:
+            ready = json.loads(get("/ready", timeout=30)[1])
+        except Exception as e:
+            ready = {"error": str(e)}
         if ready.get("ready"):
             break
-        if time.time() - began > 900:
-            raise SystemExit("GPU did not become ready within 15 minutes")
+        waited = time.time() - began
+        if waited - shown >= 60:
+            shown = waited
+            log(f"waiting {waited:.0f} s for the GPU; engine says:")
+            for line in engine_log(8):
+                print("    " + line, flush=True)
+        if waited > 600:
+            print("\nGPU not ready after 10 minutes. Engine's last output:", flush=True)
+            for line in engine_log(80):
+                print("    " + line, flush=True)
+            post("/end", b"", "application/x-www-form-urlencoded")
+            raise SystemExit(1)
         time.sleep(5)
     results["wake_seconds"] = round(time.time() - began)
     log(f"GPU ready after {results['wake_seconds']} s")
@@ -114,6 +133,8 @@ def main(front, seconds=75, start=600):
           and all(isinstance(n, int) and n > 0 for n in speech.values())
           and not results["status_after_end"]["running"])
     results["pass"] = ok
+    if not ok:
+        results["engine_log"] = engine_log(40)
     print(json.dumps(results, indent=2, ensure_ascii=False))
     return 0 if ok else 1
 

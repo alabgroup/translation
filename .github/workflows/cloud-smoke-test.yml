@@ -24,7 +24,18 @@ jobs:
       - name: Start a service, send audio, check the output
         env:
           PASSAGE_HOST_PIN: ${{ secrets.PASSAGE_HOST_PIN }}
-        run: python scripts/cloud_smoke_test.py https://janetcl--passage-front.us-east.modal.run | tee smoke.txt
+        run: |
+          set -o pipefail
+          python -u scripts/cloud_smoke_test.py https://janetcl--passage-front.us-east.modal.run | tee smoke.txt
+      - name: Modal's view of the containers
+        if: always()
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          pip install -q modal
+          modal app list || true
+          modal container list || true
       - name: Summary
         if: always()
         run: |
