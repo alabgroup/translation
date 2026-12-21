@@ -578,3 +578,31 @@ def test_an_exception_inside_emit_does_not_kill_the_watchdog(merging, monkeypatc
         thread.join(timeout=5)
 
     assert seen == [("second held fragment", 3.0, 4.0)]
+
+
+# --- Whisper's "..." at a forced cut ---
+
+def test_a_phrase_whisper_cut_off_with_three_dots_is_held(merging):
+    buffer, emitted = make_buffer()
+
+    buffer.add("The Bible says that God is...", 1.0, 9.0)
+
+    assert emitted.calls == []
+
+
+def test_the_cut_off_phrase_joins_its_continuation_without_the_dots(merging):
+    buffer, emitted = make_buffer()
+
+    buffer.add("The Bible says that God is...", 1.0, 9.0)
+    buffer.add("in control of the world.", 9.0, 11.0)
+
+    assert emitted.calls == [("The Bible says that God is in control of the world.", 1.0, 11.0)]
+
+
+def test_three_dots_at_the_very_end_are_kept_if_nothing_follows(merging):
+    buffer, emitted = make_buffer()
+
+    buffer.add("And then it was going to be some nano...", 1.0, 9.0)
+    buffer.flush()
+
+    assert emitted.texts == ["And then it was going to be some nano..."]

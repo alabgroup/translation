@@ -35,7 +35,7 @@ def set_model_size(size):
         if _model is not None and _model_size == size:
             return _model
         print(f"[whisper] loading model {size} ({config.WHISPER_COMPUTE})...")
-        _model = WhisperModel(size, device="cpu", compute_type=config.WHISPER_COMPUTE)
+        _model = WhisperModel(size, device=config.WHISPER_DEVICE, compute_type=config.WHISPER_COMPUTE)
         _model_size = size
         print(f"[whisper] ready ({size})")
         return _model

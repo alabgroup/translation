@@ -27,6 +27,64 @@ _level = 0.0                        # RMS of the most recent block, for the mete
 _muted = False
 _device = config.INPUT_DEVICE       # Device name or index, as configured.
 _restart = threading.Event()        # Set when the capture stream must reopen.
+_origin = None                      # time.monotonic() at capture-timeline 0.
+
+# An input named "file:<path>" replays a recorded WAV at real-time pace instead
+# of opening a device. Rehearsing against a real service recording is the only
+# honest way to measure lag: the pipeline cannot tell it apart from a live mic.
+FILE_PREFIX = "file:"
+REPLAY_START_SECONDS = 0.0          # Where in the file to start.
+REPLAY_SECONDS = None               # How much to play; None plays to the end.
+
+
+# An input named "browser" takes audio that a web page sends to /api/ingest:
+# a laptop at the booth, a phone, or a Chrome tab playing a video. It is what
+# lets Passage run on a server with no microphone of its own.
+BROWSER = "browser"
+_browser_sink = None                # The open _BrowserStream, if any.
+_browser_last = None                # time.monotonic() of the last audio received.
+BROWSER_ACTIVE_SECONDS = 15.0       # Counts as "live" this long after the last audio.
+
+
+def _is_file(device):
+    return isinstance(device, str) and device.startswith(FILE_PREFIX)
+
+
+def push_browser_audio(pcm16):
+    """Feed 16 kHz mono signed 16-bit little-endian PCM from the host page.
+
+    Returns False when the browser is not the selected input, so the page can
+    say so instead of streaming into nothing.
+    """
+    global _browser_last
+    with _lock:
+        sink = _browser_sink
+    if sink is None:
+        return False
+    _browser_last = time.monotonic()
+    sink.feed(pcm16)
+    return True
+
+
+def browser_ready():
+    """True once the pipeline is capturing from the browser (models loaded)."""
+    with _lock:
+        return _browser_sink is not None
+
+
+def browser_live():
+    """True while a host page has sent audio recently."""
+    last = _browser_last
+    return last is not None and time.monotonic() - last < BROWSER_ACTIVE_SECONDS
+
+
+def timeline_now():
+    """Seconds on the capture timeline right now, or None before capture starts.
+
+    Utterance times are on this timeline, so lag is "timeline_now() - end".
+    """
+    origin = _origin
+    return None if origin is None else time.monotonic() - origin
 
 
 def list_devices():
@@ -45,7 +103,7 @@ def _resolve_device(device):
     plugged in or disconnected, so a literal index can silently select the
     wrong input or one with no input channels at all.
     """
-    if device is None or isinstance(device, int):
+    if device is None or isinstance(device, int) or _is_file(device) or device == BROWSER:
         return device
     lowered = device.lower()
     for index, name, _ in list_devices():
@@ -61,6 +119,10 @@ def describe_device(device=None):
         with _lock:
             device = _device
     resolved = _resolve_device(device)
+    if _is_file(resolved):
+        return f"{resolved[len(FILE_PREFIX):]} (recording, replayed in real time)"
+    if resolved == BROWSER:
+        return "Browser (audio sent from the host page)"
     if resolved is None:
         resolved = sd.default.device[0]
     info = sd.query_devices(resolved)
@@ -153,18 +215,20 @@ def utterances(stop_event):
 
 def _capture(device, stop_event):
     """Capture from one device until asked to stop or switch."""
+    global _origin
     blocks = queue.Queue()
     block_frames = int(config.SAMPLE_RATE * config.BLOCK_SECONDS)
     overflows = 0
 
     resolved = _resolve_device(device)
-    info = sd.query_devices(resolved if resolved is not None else sd.default.device[0])
-    # Open every channel the device offers (capped at stereo) and average them.
-    # Taking channel 0 alone would capture silence from a feed that carries the
-    # programme audio only on the right channel.
-    channels = min(2, int(info["max_input_channels"]))
-    if channels < 1:
-        raise ValueError(f"{info['name']!r} has no input channels")
+    if not _is_file(resolved) and resolved != BROWSER:
+        info = sd.query_devices(resolved if resolved is not None else sd.default.device[0])
+        # Open every channel the device offers (capped at stereo) and average them.
+        # Taking channel 0 alone would capture silence from a feed that carries the
+        # programme audio only on the right channel.
+        channels = min(2, int(info["max_input_channels"]))
+        if channels < 1:
+            raise ValueError(f"{info['name']!r} has no input channels")
 
     def on_audio(indata, _frames, _time, status):
         # This runs on the CoreAudio real-time thread. Do not print or block
@@ -175,14 +239,20 @@ def _capture(device, stop_event):
         mono = indata[:, 0] if indata.shape[1] == 1 else indata.mean(axis=1)
         blocks.put(mono.copy())
 
-    stream = sd.InputStream(
-        device=resolved,
-        channels=channels,
-        samplerate=config.SAMPLE_RATE,
-        blocksize=block_frames,
-        dtype="float32",
-        callback=on_audio,
-    )
+    if resolved == BROWSER:
+        stream = _BrowserStream(block_frames, on_audio)
+    elif _is_file(resolved):
+        stream = _FileStream(resolved[len(FILE_PREFIX):], block_frames, on_audio,
+                             on_end=stop_event.set)
+    else:
+        stream = sd.InputStream(
+            device=resolved,
+            channels=channels,
+            samplerate=config.SAMPLE_RATE,
+            blocksize=block_frames,
+            dtype="float32",
+            callback=on_audio,
+        )
 
     silent_timeouts_before_warning = int(config.NO_AUDIO_WARN_SECONDS / 0.25)
 
@@ -217,6 +287,10 @@ def _capture(device, stop_event):
                 continue
 
             idle_timeouts = 0
+            if captured_frames == 0:
+                # Anchor the timeline to the first block, so lag measured
+                # against it includes everything downstream of capture.
+                _origin = time.monotonic() - len(block) / config.SAMPLE_RATE
             if warned_no_audio:
                 print("[audio] input resumed")
                 warned_no_audio = False
@@ -288,3 +362,94 @@ def _capture(device, stop_event):
     _record_level(0.0)
     if buffered_frames >= int(config.MIN_UTTERANCE_SECONDS * config.SAMPLE_RATE):
         yield finish()
+
+
+class _FileStream:
+    """Stands in for sd.InputStream, feeding a WAV file at real-time pace."""
+
+    def __init__(self, path, block_frames, callback, on_end):
+        with wave.open(path, "rb") as probe:
+            if probe.getframerate() != config.SAMPLE_RATE or probe.getsampwidth() != 2:
+                raise ValueError(f"{path}: replay needs 16-bit {config.SAMPLE_RATE} Hz WAV")
+        self._path, self._block, self._callback, self._on_end = path, block_frames, callback, on_end
+        self._stop = threading.Event()
+
+    def __enter__(self):
+        threading.Thread(target=self._run, daemon=True, name="replay").start()
+        return self
+
+    def __exit__(self, *_exc):
+        self._stop.set()
+
+    def _run(self):
+        with wave.open(self._path, "rb") as wav:
+            channels = wav.getnchannels()
+            wav.setpos(int(REPLAY_START_SECONDS * config.SAMPLE_RATE))
+            remaining = None if REPLAY_SECONDS is None else int(REPLAY_SECONDS * config.SAMPLE_RATE)
+            began = time.monotonic()
+            sent = 0
+            while not self._stop.is_set() and (remaining is None or sent < remaining):
+                raw = wav.readframes(self._block)
+                if not raw:
+                    break
+                pcm = np.frombuffer(raw, dtype=np.int16).reshape(-1, channels)
+                self._callback(pcm.astype(np.float32) / 32768.0, len(pcm), None, None)
+                sent += len(pcm)
+                # Pace against the start, not the last block, so sleep jitter
+                # never accumulates into drift.
+                delay = began + sent / config.SAMPLE_RATE - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+        if not self._stop.is_set():
+            print("[audio] replay finished")
+            self._on_end()
+
+
+class _BrowserStream:
+    """Stands in for sd.InputStream, fed by push_browser_audio().
+
+    Audio comes over the network in bursts, so it is re-cut into the blocks
+    the segmenter expects. When the sender pauses (a laptop lid closed, a
+    dropped connection) the gap is filled with silence: the capture timeline
+    must keep pace with the clock, or every line after the gap would look
+    late and the voices would skip it.
+    """
+
+    GAP_SECONDS = 2.0               # Missing audio beyond this is filled with silence.
+    SLACK_SECONDS = 0.5             # Normal network jitter, left unfilled.
+
+    def __init__(self, block_frames, callback):
+        self._block, self._callback = block_frames, callback
+        self._pending = np.zeros(0, dtype=np.float32)
+        self._began = None
+        self._frames = 0
+        self._feed_lock = threading.Lock()
+
+    def __enter__(self):
+        global _browser_sink
+        with _lock:
+            _browser_sink = self
+        return self
+
+    def __exit__(self, *_exc):
+        global _browser_sink
+        with _lock:
+            if _browser_sink is self:
+                _browser_sink = None
+
+    def feed(self, pcm16):
+        samples = np.frombuffer(pcm16[: len(pcm16) // 2 * 2], dtype="<i2").astype(np.float32) / 32768.0
+        rate = config.SAMPLE_RATE
+        with self._feed_lock:
+            now = time.monotonic()
+            if self._began is None:
+                self._began = now - len(samples) / rate
+            behind = (now - self._began) * rate - (self._frames + len(samples))
+            if behind > self.GAP_SECONDS * rate:
+                fill = int(behind - self.SLACK_SECONDS * rate)
+                samples = np.concatenate([np.zeros(fill, dtype=np.float32), samples])
+            self._frames += len(samples)
+            self._pending = np.concatenate([self._pending, samples])
+            while len(self._pending) >= self._block:
+                block, self._pending = self._pending[: self._block], self._pending[self._block:]
+                self._callback(block.reshape(-1, 1), len(block), None, None)

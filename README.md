@@ -81,8 +81,34 @@ Useful flags:
 | `--device "CABLE Output"` | Pick an input by name or index |
 | `--model medium` | Override the Whisper model size |
 | `--no-audio` | Serve the pages only, without capturing audio |
+| `--replay sermon.wav` | Feed a recorded 16 kHz WAV at real-time pace instead of a mic — rehearse on any machine, no audio device needed |
+| `--no-autoscale` | Keep the Whisper model fixed (useful when comparing runs) |
 
 Press Ctrl+C to stop.
+
+## Run it in the cloud (no Mac)
+
+Passage can run on a cloud GPU at Modal, with the audio sent from any browser:
+a laptop at the sound desk, a phone, or a Chrome tab playing a recording.
+
+**Each service (host):**
+
+1. Open the front address (shown in the *Deploy to the cloud* workflow's
+   summary) at `/host`, enter the host PIN and press **Start the service**.
+   The server takes a minute or two to wake up.
+2. Press **Start with this device's microphone** (or **Share audio from a
+   browser tab** on desktop Chrome/Edge). Keep the page open.
+3. Listeners open janetlee.me/passage. OBS uses `<front address>/display/active`.
+4. Press **Stop** when it ends. The server shuts itself down 15 minutes after
+   the audio stops, so a forgotten Stop costs little.
+
+**Setup, once:** add repository secrets `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET`
+and `PASSAGE_HOST_PIN`, then run the *Deploy to the cloud* workflow. See
+`cloud/passage_modal.py` for how it fits together. The PIN guards the control
+page, settings and audio upload; listener pages and the overlay stay open.
+
+The same host page works on the Mac too: choose **browser** as the input on the
+control page, then open `http://<mac>:8000/host`.
 
 ## OBS setup
 
@@ -279,6 +305,38 @@ much worse is `small` than `large-v3`", which is what decides whether to change
 `WHISPER_MODEL`. Absolute accuracy needs a human-written transcript — to get
 that, transcribe a few minutes by hand and compare against `en.txt`.
 
+### Translation quality
+
+`eval_translation.py` scores the step after transcription: given the English,
+how good is the Spanish and Chinese on screen. Run it before and after changing
+the translation backend; one score on its own says little.
+
+The test set is [`evals/translation.tsv`](evals/translation.tsv), one English
+sentence per row. It opens in Coda, Sheets or Excel. Two kinds of column per
+language:
+
+- **`terms_<Language>`**: words that must appear, separated by `|`, such as
+  the standard Bible spelling of a name (`Moisés`, `摩西`). These are scored
+  straight away, as **term accuracy**.
+- **`ref_<Language>`**: a translation written by a fluent speaker. Rows that
+  have one are scored with **chrF** (0–100, character overlap with the
+  reference, which works for Chinese without word splitting). These start
+  blank: ask a bilingual member of the congregation to fill them in. Have
+  them translate the English from scratch rather than correct the app's
+  output, or the reference ends up agreeing with the app.
+
+```bash
+pip install sacrebleu                               # once
+python eval_translation.py                          # score with Argos
+python eval_translation.py --from-run output/20261220-101500
+    # add a real service's sentences to the test set (references blank)
+```
+
+Each run writes `output/eval-translation/<time>-<backend>/results.tsv`, a
+review sheet with the worst lines first (missing names, then lowest chrF), and
+`summary.json`. To try another translation engine, add it to `BACKENDS` in
+`eval_translation.py` and run with `--backend`.
+
 ## Tests
 
 ```bash
@@ -311,3 +369,40 @@ fetch models by hand, set that variable too.
 
 **Microphone permission.** macOS prompts on first run. If it never prompts, enable
 the terminal app under System Settings → Privacy & Security → Microphone.
+
+## Spoken translation (prototype)
+
+Passage can also speak each translation aloud, for listeners with headphones.
+`scripts/speak_live.py` follows a running service (its `/api/lines`), voices
+each new line, and serves a phone page per language — no second Whisper or
+Argos runs, so the subtitles are unaffected.
+
+```bash
+# Natural neural voices (Kokoro-82M, runs locally). One-time setup:
+brew install espeak-ng
+python3.11 -m venv .venv-tts
+.venv-tts/bin/pip install kokoro soundfile "misaki[zh]" flask waitress sounddevice faster-whisper
+
+# During a service, alongside run.py:
+PYTHONPATH=. .venv-tts/bin/python scripts/speak_live.py --engine kokoro
+# or, with the built-in macOS voices and no extra install:
+PYTHONPATH=. .venv/bin/python scripts/speak_live.py
+```
+
+Listeners open `http://<this-mac>:8001/listen` and tap start. The page is
+written in the listener's language and shows the English under each line. The
+port answers only the listener page and audio, so it is safe to expose through
+a tunnel such as `cloudflared tunnel --url http://localhost:8001`.
+
+To make it reachable from anywhere, `scripts/go_live.sh` starts the voices,
+opens a Cloudflare tunnel, and points https://janetlee.me/passage at it; Ctrl+C
+stops both and marks that page offline.
+
+Play the audio through headphones, never the Mac's speakers: the microphone
+would transcribe the translated voice.
+
+The voice keeps pace with the speaker: it speeds up (pitch-preserving, via
+ffmpeg) as it falls behind, and skips a sentence that could only start more
+than `SPEECH_MAX_LAG_SECONDS` after it was said. `run.py --replay <wav>` replays
+a recorded service in real time to measure this, and `scripts/speech_report.py`
+summarises the lag and renders what a listener would have heard.

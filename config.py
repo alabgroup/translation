@@ -1,9 +1,12 @@
 """Central configuration for the live translation pipeline."""
 
+import os
+
 # --- Audio capture ---
 # Prefer a NAME over an index: CoreAudio renumbers devices when something is
 # plugged in or unplugged, so an index can select the wrong input on a later run.
-INPUT_DEVICE = "NDI Audio"
+# PASSAGE_INPUT overrides it: the cloud server sets "browser".
+INPUT_DEVICE = os.environ.get("PASSAGE_INPUT", "NDI Audio")
 NO_AUDIO_WARN_SECONDS = 30   # Warn if the input device stops delivering audio.
 SAMPLE_RATE = 16000        # Whisper expects 16 kHz mono.
 BLOCK_SECONDS = 0.1        # Size of each captured audio block.
@@ -12,7 +15,7 @@ BLOCK_SECONDS = 0.1        # Size of each captured audio block.
 SILENCE_RMS = 0.010        # Below this RMS a block counts as silence.
 SILENCE_SECONDS = 0.7      # Silence needed to close an utterance.
 MIN_UTTERANCE_SECONDS = 1.0
-MAX_UTTERANCE_SECONDS = 12.0
+MAX_UTTERANCE_SECONDS = 8.0     # 12 gave ~36-word lines and ~16 s delay on a real sermon; 8 gave 26 words, ~11 s.
 # Past MAX_UTTERANCE_SECONDS, wait for the next word gap instead of cutting
 # instantly - the hard cutoff used to slice through the middle of a word.
 # This bounds how much longer that can take before cutting anyway.
@@ -20,7 +23,8 @@ MAX_UTTERANCE_GRACE_SECONDS = 3.0
 
 # --- Transcription ---
 WHISPER_MODEL = "small"    # tiny | base | small | medium | large-v3
-WHISPER_COMPUTE = "int8"   # int8 is the fast CPU default on Apple silicon.
+WHISPER_COMPUTE = os.environ.get("PASSAGE_WHISPER_COMPUTE", "int8")   # int8: fast CPU default on Apple silicon.
+WHISPER_DEVICE = os.environ.get("PASSAGE_WHISPER_DEVICE", "cpu")      # "cuda" on the cloud GPU (with float16).
 SOURCE_LANG = "en"
 
 # --- Adaptive model scaling ---
@@ -137,6 +141,19 @@ TRANSLATION_FIXES = {
     # "Amen." comes back as "Ámen." - not a Portuguese word.
     "Portuguese": [(r"\bÁmen\b", "Amém"), (r"\bAmen\b", "Amém")],
     "Spanish": [(r"\bAmen\b", "Amén")],
+    # Found replaying a real sermon (2026-12-06). No \b here: Python treats
+    # every Chinese character as a word character, so \b never matches
+    # between two of them. Names follow the Chinese Union Version, and the
+    # church uses 神 rather than 上帝 for God.
+    "Chinese": [
+        (r"真主", "神"),          # Argos sometimes uses the Islamic word for Allah.
+        (r"上帝", "神"),
+        (r"教堂", "教会"),        # The building, not the people; sermons mean the people.
+        (r"诗句", "经文"),        # "Verses" as lines of a poem.
+        (r"马修", "马太"),        # Matthew
+        (r"哈巴克库克", "哈巴谷"),  # Habakkuk
+        (r"赛勒斯", "古列"),       # Cyrus
+    ],
 }
 
 # --- Branding ---
@@ -159,6 +176,15 @@ LANGUAGE_COLOR_FALLBACK = "#8E9AAF"
 HOST = "0.0.0.0"
 PORT = 8000
 
+# Set PASSAGE_HOST_PIN when Passage is reachable from the internet (the cloud
+# server). Then the control page, settings and the audio upload ask for the
+# PIN; listener pages, the OBS overlay and /health stay open. Unset (the Mac on
+# a local network), nothing asks for it, as before.
+HOST_PIN = os.environ.get("PASSAGE_HOST_PIN") or None
+# Largest audio upload accepted from the host page in one request (bytes):
+# 4 s of 16 kHz 16-bit mono. The page sends about a quarter second at a time.
+INGEST_MAX_BYTES = 4 * 16000 * 2
+
 # --- Display ---
 # Clear subtitles from the overlay after this many seconds with no new speech.
 # Set to 0 to leave the last lines on screen indefinitely.
@@ -174,3 +200,65 @@ WRITE_SRT = True           # Write transcript/translation .srt files next to the
 # model. Off by default: it records everything the microphone hears, and at
 # roughly 115 MB per hour an always-on service would fill the disk.
 RECORD_AUDIO = False
+
+# --- Spoken translation (prototype) ---
+# Each target language with a voice here is also spoken aloud, and served to
+# phones at /listen/<language>. Voices are macOS system voices: `say -v '?'`
+# lists them. Download higher-quality ("Enhanced"/"Premium") variants under
+# System Settings > Accessibility > Spoken Content > System Voice > Manage Voices.
+SPEECH_ENABLED = True
+SPEECH_VOICES = {
+    "Spanish": "Eddy (Spanish (Mexico))",          # male, es_MX
+    "Chinese": "Eddy (Chinese (China mainland))",  # male, Mandarin
+    "Portuguese": "Luciana",    # pt_BR
+    "French": "Thomas",         # fr_FR
+    "Arabic": "Majed",
+}
+SPEECH_SAMPLE_RATE = 22050
+# "say" uses the macOS voices above. "kokoro" uses Kokoro-82M, a local neural
+# voice model that sounds far more natural; it needs the kokoro package, so run
+# with .venv-tts (see scripts/speak_live.py --engine kokoro).
+SPEECH_ENGINE = os.environ.get("PASSAGE_SPEECH_ENGINE", "say")
+KOKORO_SPEED = 1.15                    # Kokoro's natural pace reads slow for a sermon.
+KOKORO_VOICES = {
+    "Spanish": ("e", "em_alex"),       # male
+    "Chinese": ("z", "zm_yunjian"),    # male, Mandarin
+}
+# Words per minute for `say`. The voice speeds up from BASE toward MAX as the
+# listener falls behind: natural pace below CATCHUP_START seconds of backlog,
+# full speed at CATCHUP_FULL.
+SPEECH_BASE_RATE = 200
+SPEECH_MAX_RATE = 280           # "rate" catch-up only.
+# How the voice catches up: "tempo" time-stretches the finished clip with
+# ffmpeg, keeping pitch and natural phrasing; "rate" makes the voice talk
+# faster. Falls back to "rate" when ffmpeg is not installed.
+SPEECH_CATCHUP = "tempo"
+SPEECH_MAX_TEMPO = 1.4          # "tempo" catch-up: 1.4x = the same headroom as 200 -> 280 wpm.
+SPEECH_CATCHUP_START = 1.5
+SPEECH_CATCHUP_FULL = 6.0
+# A sentence that could only start this long after it was said is skipped:
+# hearing it that late is more confusing than missing it.
+SPEECH_MAX_LAG_SECONDS = 15.0
+SPEECH_KEEP_CLIPS = 60          # Clips held in memory for listeners to fetch.
+SPEECH_SAVE_CLIPS = False       # Also write each clip to output/<run>/speech/ (replay turns this on).
+
+# Listener-page wording in each spoken language: the people using /listen are
+# exactly the ones who may not read English. Languages missing here fall back
+# to English.
+LISTEN_STRINGS = {
+    "Spanish": dict(name="Español", start="Empezar a escuchar", tap="Toca abajo para empezar.",
+                    listening="Escuchando…", waiting="Escuchando — esperando al predicador",
+                    live="En vivo", behind="{s} s detrás del predicador",
+                    resume="Toca para continuar", reconnecting="Reconectando…",
+                    hint="Usa audífonos: también oirás al predicador en la sala."),
+    "Chinese": dict(name="中文", start="开始收听", tap="点击下方开始。",
+                    listening="正在收听…", waiting="正在收听 — 等待讲员",
+                    live="直播中", behind="比讲员慢 {s} 秒",
+                    resume="点击继续", reconnecting="正在重新连接…",
+                    hint="请戴耳机——你也会听到现场讲员的声音。"),
+}
+LISTEN_STRINGS_DEFAULT = dict(name=None, start="Start listening", tap="Tap below to start listening.",
+                              listening="Listening…", waiting="Listening — waiting for the speaker",
+                              live="Live", behind="{s}s behind the speaker",
+                              resume="Tap start to resume", reconnecting="Reconnecting…",
+                              hint="Use earbuds — you'll hear the speaker in the room too.")

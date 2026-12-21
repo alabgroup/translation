@@ -4,3 +4,4 @@ argostranslate
 sounddevice
 flask
 waitress
+sacrebleu   # eval_translation.py only

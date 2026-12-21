@@ -1,0 +1,67 @@
+# Deploys Passage to Modal (cloud/passage_modal.py), so a service can run with
+# no Mac: the host opens the front address, enters the PIN and starts it.
+#
+# Needs repository secrets MODAL_TOKEN_ID, MODAL_TOKEN_SECRET and
+# PASSAGE_HOST_PIN (the PIN hosts type to start a service).
+# Deploying costs next to nothing: the GPU only runs once a host presses Start.
+name: Deploy to the cloud
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/gifted-allen-s3oz06, main]
+    paths:
+      - cloud/**
+      - scripts/modal_gpu_test.py
+      - app/**
+      - config.py
+      - run.py
+      - .github/workflows/deploy-cloud.yml
+
+concurrency:
+  group: deploy-cloud
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+      MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+      PASSAGE_HOST_PIN: ${{ secrets.PASSAGE_HOST_PIN }}
+    steps:
+      - name: Check the secrets are configured
+        id: secrets
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "::error::Add MODAL_TOKEN_ID and MODAL_TOKEN_SECRET as repository secrets."; exit 1
+          fi
+          if [ -z "$PASSAGE_HOST_PIN" ]; then
+            echo "::warning::Not deployed: add a PASSAGE_HOST_PIN repository secret (the PIN hosts use to start a service), then run this workflow again."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          python-version: "3.11"
+
+      - name: Deploy
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          pip install -q modal
+          modal secret create passage-host PASSAGE_HOST_PIN="$PASSAGE_HOST_PIN" --force > /dev/null
+          PYTHONUNBUFFERED=1 modal deploy cloud/passage_modal.py
+
+      - name: Check the front door answers
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          url=$(python -c "import modal; print(modal.Function.from_name('passage', 'front').get_web_url())")
+          echo "Front door: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          curl -fsS --retry 5 --retry-delay 5 "$url/status" | tee -a "$GITHUB_STEP_SUMMARY"
