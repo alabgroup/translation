@@ -37,8 +37,45 @@ REPLAY_START_SECONDS = 0.0          # Where in the file to start.
 REPLAY_SECONDS = None               # How much to play; None plays to the end.
 
 
+# An input named "browser" takes audio that a web page sends to /api/ingest:
+# a laptop at the booth, a phone, or a Chrome tab playing a video. It is what
+# lets Passage run on a server with no microphone of its own.
+BROWSER = "browser"
+_browser_sink = None                # The open _BrowserStream, if any.
+_browser_last = None                # time.monotonic() of the last audio received.
+BROWSER_ACTIVE_SECONDS = 15.0       # Counts as "live" this long after the last audio.
+
+
 def _is_file(device):
     return isinstance(device, str) and device.startswith(FILE_PREFIX)
+
+
+def push_browser_audio(pcm16):
+    """Feed 16 kHz mono signed 16-bit little-endian PCM from the host page.
+
+    Returns False when the browser is not the selected input, so the page can
+    say so instead of streaming into nothing.
+    """
+    global _browser_last
+    with _lock:
+        sink = _browser_sink
+    if sink is None:
+        return False
+    _browser_last = time.monotonic()
+    sink.feed(pcm16)
+    return True
+
+
+def browser_ready():
+    """True once the pipeline is capturing from the browser (models loaded)."""
+    with _lock:
+        return _browser_sink is not None
+
+
+def browser_live():
+    """True while a host page has sent audio recently."""
+    last = _browser_last
+    return last is not None and time.monotonic() - last < BROWSER_ACTIVE_SECONDS
 
 
 def timeline_now():
@@ -66,7 +103,7 @@ def _resolve_device(device):
     plugged in or disconnected, so a literal index can silently select the
     wrong input or one with no input channels at all.
     """
-    if device is None or isinstance(device, int) or _is_file(device):
+    if device is None or isinstance(device, int) or _is_file(device) or device == BROWSER:
         return device
     lowered = device.lower()
     for index, name, _ in list_devices():
@@ -84,6 +121,8 @@ def describe_device(device=None):
     resolved = _resolve_device(device)
     if _is_file(resolved):
         return f"{resolved[len(FILE_PREFIX):]} (recording, replayed in real time)"
+    if resolved == BROWSER:
+        return "Browser (audio sent from the host page)"
     if resolved is None:
         resolved = sd.default.device[0]
     info = sd.query_devices(resolved)
@@ -182,7 +221,7 @@ def _capture(device, stop_event):
     overflows = 0
 
     resolved = _resolve_device(device)
-    if not _is_file(resolved):
+    if not _is_file(resolved) and resolved != BROWSER:
         info = sd.query_devices(resolved if resolved is not None else sd.default.device[0])
         # Open every channel the device offers (capped at stereo) and average them.
         # Taking channel 0 alone would capture silence from a feed that carries the
@@ -200,7 +239,9 @@ def _capture(device, stop_event):
         mono = indata[:, 0] if indata.shape[1] == 1 else indata.mean(axis=1)
         blocks.put(mono.copy())
 
-    if _is_file(resolved):
+    if resolved == BROWSER:
+        stream = _BrowserStream(block_frames, on_audio)
+    elif _is_file(resolved):
         stream = _FileStream(resolved[len(FILE_PREFIX):], block_frames, on_audio,
                              on_end=stop_event.set)
     else:
@@ -362,3 +403,53 @@ class _FileStream:
         if not self._stop.is_set():
             print("[audio] replay finished")
             self._on_end()
+
+
+class _BrowserStream:
+    """Stands in for sd.InputStream, fed by push_browser_audio().
+
+    Audio comes over the network in bursts, so it is re-cut into the blocks
+    the segmenter expects. When the sender pauses (a laptop lid closed, a
+    dropped connection) the gap is filled with silence: the capture timeline
+    must keep pace with the clock, or every line after the gap would look
+    late and the voices would skip it.
+    """
+
+    GAP_SECONDS = 2.0               # Missing audio beyond this is filled with silence.
+    SLACK_SECONDS = 0.5             # Normal network jitter, left unfilled.
+
+    def __init__(self, block_frames, callback):
+        self._block, self._callback = block_frames, callback
+        self._pending = np.zeros(0, dtype=np.float32)
+        self._began = None
+        self._frames = 0
+        self._feed_lock = threading.Lock()
+
+    def __enter__(self):
+        global _browser_sink
+        with _lock:
+            _browser_sink = self
+        return self
+
+    def __exit__(self, *_exc):
+        global _browser_sink
+        with _lock:
+            if _browser_sink is self:
+                _browser_sink = None
+
+    def feed(self, pcm16):
+        samples = np.frombuffer(pcm16[: len(pcm16) // 2 * 2], dtype="<i2").astype(np.float32) / 32768.0
+        rate = config.SAMPLE_RATE
+        with self._feed_lock:
+            now = time.monotonic()
+            if self._began is None:
+                self._began = now - len(samples) / rate
+            behind = (now - self._began) * rate - (self._frames + len(samples))
+            if behind > self.GAP_SECONDS * rate:
+                fill = int(behind - self.SLACK_SECONDS * rate)
+                samples = np.concatenate([np.zeros(fill, dtype=np.float32), samples])
+            self._frames += len(samples)
+            self._pending = np.concatenate([self._pending, samples])
+            while len(self._pending) >= self._block:
+                block, self._pending = self._pending[: self._block], self._pending[self._block:]
+                self._callback(block.reshape(-1, 1), len(block), None, None)

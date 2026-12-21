@@ -86,6 +86,30 @@ Useful flags:
 
 Press Ctrl+C to stop.
 
+## Run it in the cloud (no Mac)
+
+Passage can run on a cloud GPU at Modal, with the audio sent from any browser:
+a laptop at the sound desk, a phone, or a Chrome tab playing a recording.
+
+**Each service (host):**
+
+1. Open the front address (shown in the *Deploy to the cloud* workflow's
+   summary) at `/host`, enter the host PIN and press **Start the service**.
+   The server takes a minute or two to wake up.
+2. Press **Start with this device's microphone** (or **Share audio from a
+   browser tab** on desktop Chrome/Edge). Keep the page open.
+3. Listeners open janetlee.me/passage. OBS uses `<front address>/display/active`.
+4. Press **Stop** when it ends. The server shuts itself down 15 minutes after
+   the audio stops, so a forgotten Stop costs little.
+
+**Setup, once:** add repository secrets `MODAL_TOKEN_ID`, `MODAL_TOKEN_SECRET`
+and `PASSAGE_HOST_PIN`, then run the *Deploy to the cloud* workflow. See
+`cloud/passage_modal.py` for how it fits together. The PIN guards the control
+page, settings and audio upload; listener pages and the overlay stay open.
+
+The same host page works on the Mac too: choose **browser** as the input on the
+control page, then open `http://<mac>:8000/host`.
+
 ## OBS setup
 
 Add one **Browser Source** pointing at:

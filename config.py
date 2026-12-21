@@ -1,9 +1,12 @@
 """Central configuration for the live translation pipeline."""
 
+import os
+
 # --- Audio capture ---
 # Prefer a NAME over an index: CoreAudio renumbers devices when something is
 # plugged in or unplugged, so an index can select the wrong input on a later run.
-INPUT_DEVICE = "NDI Audio"
+# PASSAGE_INPUT overrides it: the cloud server sets "browser".
+INPUT_DEVICE = os.environ.get("PASSAGE_INPUT", "NDI Audio")
 NO_AUDIO_WARN_SECONDS = 30   # Warn if the input device stops delivering audio.
 SAMPLE_RATE = 16000        # Whisper expects 16 kHz mono.
 BLOCK_SECONDS = 0.1        # Size of each captured audio block.
@@ -20,7 +23,8 @@ MAX_UTTERANCE_GRACE_SECONDS = 3.0
 
 # --- Transcription ---
 WHISPER_MODEL = "small"    # tiny | base | small | medium | large-v3
-WHISPER_COMPUTE = "int8"   # int8 is the fast CPU default on Apple silicon.
+WHISPER_COMPUTE = os.environ.get("PASSAGE_WHISPER_COMPUTE", "int8")   # int8: fast CPU default on Apple silicon.
+WHISPER_DEVICE = os.environ.get("PASSAGE_WHISPER_DEVICE", "cpu")      # "cuda" on the cloud GPU (with float16).
 SOURCE_LANG = "en"
 
 # --- Adaptive model scaling ---
@@ -172,6 +176,15 @@ LANGUAGE_COLOR_FALLBACK = "#8E9AAF"
 HOST = "0.0.0.0"
 PORT = 8000
 
+# Set PASSAGE_HOST_PIN when Passage is reachable from the internet (the cloud
+# server). Then the control page, settings and the audio upload ask for the
+# PIN; listener pages, the OBS overlay and /health stay open. Unset (the Mac on
+# a local network), nothing asks for it, as before.
+HOST_PIN = os.environ.get("PASSAGE_HOST_PIN") or None
+# Largest audio upload accepted from the host page in one request (bytes):
+# 4 s of 16 kHz 16-bit mono. The page sends about a quarter second at a time.
+INGEST_MAX_BYTES = 4 * 16000 * 2
+
 # --- Display ---
 # Clear subtitles from the overlay after this many seconds with no new speech.
 # Set to 0 to leave the last lines on screen indefinitely.
@@ -205,7 +218,7 @@ SPEECH_SAMPLE_RATE = 22050
 # "say" uses the macOS voices above. "kokoro" uses Kokoro-82M, a local neural
 # voice model that sounds far more natural; it needs the kokoro package, so run
 # with .venv-tts (see scripts/speak_live.py --engine kokoro).
-SPEECH_ENGINE = "say"
+SPEECH_ENGINE = os.environ.get("PASSAGE_SPEECH_ENGINE", "say")
 KOKORO_SPEED = 1.15                    # Kokoro's natural pace reads slow for a sermon.
 KOKORO_VOICES = {
     "Spanish": ("e", "em_alex"),       # male

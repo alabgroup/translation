@@ -1,0 +1,270 @@
+"""Passage in the cloud: no Mac needed.
+
+Two parts, deployed together with `modal deploy cloud/passage_modal.py`:
+
+* ``front`` - a small, cheap web app at a fixed address. It is the only
+  address anyone is given. It answers the website's "are we live?" check,
+  lets the host start a service with the PIN, and passes everything else
+  (listeners, the OBS overlay, the host's audio) through to the GPU, but only
+  while a service is running. A listener tab or OBS window left open all
+  week therefore never wakes the GPU.
+* ``engine`` - an L4 GPU running the unchanged ``run.py`` (Whisper, Argos,
+  Kokoro voices), taking its audio from the host page instead of a
+  microphone. It keeps the service marked as running while audio arrives
+  and shuts itself down 15 minutes after the audio stops.
+
+Needs a Modal secret named ``passage-host`` holding ``PASSAGE_HOST_PIN``.
+The deploy workflow (.github/workflows/deploy-cloud.yml) creates it from the
+GitHub secret of the same name.
+"""
+
+import hashlib
+import hmac
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import modal
+
+REPO = Path(__file__).resolve().parent.parent
+GPU = "L4"
+PORT = 8000
+IDLE_SHUTDOWN_SECONDS = 15 * 60     # No host audio this long ends the service.
+START_GRACE_SECONDS = 20 * 60       # Time from "Start" to the first audio.
+SITE = "https://janetlee.me/passage/"
+
+app = modal.App("passage")
+state = modal.Dict.from_name("passage-state", create_if_missing=True)
+pin_secret = modal.Secret.from_name("passage-host")
+
+
+def _prepare_models():
+    """Bake every model into the image, so a cold start only loads from disk.
+
+    Argos's es/zh packages need two repairs on current stanza and torch; see
+    scripts/modal_gpu_test.py, where they were worked out.
+    """
+    sys.path.insert(0, "/tmp/build")
+    from modal_gpu_test import _prepare_argos   # noqa: E402
+    _prepare_argos()
+    from faster_whisper import WhisperModel
+    WhisperModel("small", device="cpu", compute_type="int8")
+    from huggingface_hub import snapshot_download
+    snapshot_download("hexgrad/Kokoro-82M")
+
+
+engine_image = (
+    modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.11")
+    .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl")
+    .pip_install("numpy<2", "faster-whisper", "argostranslate", "kokoro", "soundfile",
+                 "misaki[zh]", "flask", "waitress", "sounddevice", "huggingface_hub")
+    .env({"HF_HUB_DISABLE_XET": "1"})
+    .add_local_file(REPO / "scripts" / "modal_gpu_test.py", "/tmp/build/modal_gpu_test.py", copy=True)
+    .run_function(_prepare_models)
+    .env({
+        "ARGOS_DEVICE_TYPE": "cuda",
+        "PASSAGE_INPUT": "browser",
+        "PASSAGE_WHISPER_DEVICE": "cuda",
+        "PASSAGE_WHISPER_COMPUTE": "float16",
+        "PASSAGE_SPEECH_ENGINE": "kokoro",
+        "PYTHONUNBUFFERED": "1",
+    })
+    # Code last, so a code change does not rebuild the models above.
+    .add_local_dir(REPO, "/passage", ignore=[".git", ".github", "output", "tests", "evals",
+                                             "docs", "**/__pycache__", ".venv*", "cloud"])
+)
+
+front_image = modal.Image.debian_slim(python_version="3.11").pip_install("fastapi[standard]", "httpx")
+
+
+def _token(pin):
+    """Same cookie value app/server.py expects, so one login covers both."""
+    return hmac.new(pin.encode(), b"passage-host", hashlib.sha256).hexdigest()
+
+
+
+
+# --- GPU engine ---------------------------------------------------------------
+
+@app.function(image=engine_image, gpu=GPU, secrets=[pin_secret], max_containers=1,
+              scaledown_window=5 * 60, timeout=8 * 3600)
+@modal.concurrent(max_inputs=500)
+@modal.web_server(PORT, startup_timeout=600)
+def engine():
+    os.chdir("/passage")
+    subprocess.Popen([sys.executable, "-u", "run.py", "--no-autoscale"],
+                     env={**os.environ, "PYTHONPATH": "/passage"})
+    threading.Thread(target=_keep_alive_while_audio, daemon=True).start()
+
+
+def _keep_alive_while_audio():
+    """Extend the service while the host sends audio; end it when they stop."""
+    import json
+    import urllib.request
+
+    began = last_audio = time.time()
+    while True:
+        time.sleep(20)
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/status", timeout=5) as r:
+                live = json.load(r)["live"]
+        except Exception:
+            live = False                         # still loading, or restarting
+        now = time.time()
+        if live:
+            last_audio = now
+            state["running_until"] = now + IDLE_SHUTDOWN_SECONDS
+            state["live_until"] = now + 30
+        quiet_for = now - last_audio
+        limit = START_GRACE_SECONDS if last_audio == began else IDLE_SHUTDOWN_SECONDS
+        if quiet_for > limit:
+            print(f"[cloud] no host audio for {quiet_for / 60:.0f} min: ending the service", flush=True)
+            state["running_until"] = 0
+            state["live_until"] = 0
+            os._exit(0)
+
+
+# --- Front door ---------------------------------------------------------------
+
+@app.function(image=front_image, secrets=[pin_secret], scaledown_window=60)
+@modal.concurrent(max_inputs=200)
+@modal.asgi_app()
+def front():
+    import asyncio
+
+    import httpx
+    from fastapi import FastAPI, Request
+    from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+
+    pin = os.environ["PASSAGE_HOST_PIN"]
+    engine_url = engine.get_web_url()
+    client = httpx.AsyncClient(base_url=engine_url, timeout=httpx.Timeout(30, connect=300))
+    web = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    open_to = {"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"}
+
+    def authed(request):
+        return hmac.compare_digest(request.cookies.get("passage_host", ""), _token(pin))
+
+    # Every listener request asks "is a service running?"; read the shared
+    # state at most every few seconds rather than on each one.
+    cache = {"at": 0.0, "running": False, "live": False}
+
+    async def current(fresh=False):
+        if fresh or time.time() - cache["at"] > 3:
+            now = time.time()
+            cache["running"] = (await state.get.aio("running_until") or 0) > now
+            cache["live"] = (await state.get.aio("live_until") or 0) > now
+            cache["at"] = now
+        return cache
+
+    @web.get("/status")
+    async def status():
+        """Polled by janetlee.me/passage."""
+        c = await current()
+        return JSONResponse({"live": c["live"], "running": c["running"]}, headers=open_to)
+
+    @web.post("/start")
+    async def start(request: Request):
+        form = await request.form()
+        if not hmac.compare_digest(str(form.get("pin", "")).strip(), pin):
+            await asyncio.sleep(1)               # slow down guessing
+            return RedirectResponse("/host?wrong=1", status_code=303)
+        await state.put.aio("running_until", time.time() + START_GRACE_SECONDS)
+        await current(fresh=True)
+        response = RedirectResponse("/host", status_code=303)
+        response.set_cookie("passage_host", _token(pin), max_age=12 * 3600,
+                            httponly=True, secure=True, samesite="lax")
+        return response
+
+    @web.get("/ready")
+    async def ready():
+        """Whether the GPU has finished loading. The start page polls this."""
+        if not (await current())["running"]:
+            return JSONResponse({"ready": False, "running": False})
+        try:
+            r = await client.get("/api/status", timeout=httpx.Timeout(8, connect=8))
+            return JSONResponse({"ready": r.status_code == 200 and r.json().get("ready", False),
+                                 "running": True})
+        except httpx.HTTPError:
+            return JSONResponse({"ready": False, "running": True})
+
+    @web.post("/end")
+    async def end(request: Request):
+        if not authed(request):
+            return JSONResponse({"error": "host PIN needed"}, status_code=401)
+        await state.put.aio("running_until", 0)
+        await state.put.aio("live_until", 0)
+        await current(fresh=True)
+        return RedirectResponse("/host", status_code=303)
+
+    @web.api_route("/{path:path}", methods=["GET", "POST"])
+    async def through(path: str, request: Request):
+        is_host_page = path == "host"
+        if not (await current())["running"]:
+            if is_host_page:
+                return HTMLResponse(_start_page(wrong="wrong" in request.query_params,
+                                                logged_in=authed(request)))
+            if path.startswith("api/") or path == "health":
+                return JSONResponse({"live": False, "error": "no service running"},
+                                    status_code=503, headers=open_to)
+            return HTMLResponse(_offline_page(), status_code=503)
+        if is_host_page and authed(request) and request.query_params.get("waiting") != "0":
+            # The GPU may still be loading: show progress instead of a blank page.
+            try:
+                r = await client.get("/api/status", timeout=httpx.Timeout(3, connect=3))
+                loaded = r.status_code == 200 and r.json().get("ready", False)
+            except (httpx.HTTPError, ValueError):
+                loaded = False
+            if not loaded:
+                return HTMLResponse(_warming_page())
+        upstream = await client.request(
+            request.method, "/" + path, params=request.query_params,
+            content=await request.body(),
+            headers={k: v for k, v in request.headers.items()
+                     if k.lower() in ("content-type", "cookie", "accept", "range")},
+        )
+        headers = {k: v for k, v in upstream.headers.items()
+                   if k.lower() in ("content-type", "cache-control", "set-cookie", "location")}
+        return Response(upstream.content, status_code=upstream.status_code, headers=headers)
+
+    return web
+
+
+_STYLE = """<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<style>:root{color-scheme:light dark;--bg:#f7f6f3;--card:#fff;--line:#e5e2dc;--fg:#16181c;--fg2:#4f555e}
+@media (prefers-color-scheme:dark){:root{--bg:#15171b;--card:#1d2026;--line:#2e323a;--fg:#f3f4f6;--fg2:#b6bcc6}}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.w{max-width:520px;margin:0 auto;padding:40px 20px}.c{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+h1{font-size:28px;margin:0 0 8px}p{color:var(--fg2)}input{font:inherit;width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);
+background:var(--bg);color:var(--fg);font-size:20px;letter-spacing:.2em;margin:4px 0 12px;box-sizing:border-box}
+button{font:inherit;width:100%;padding:16px;border-radius:14px;border:0;background:var(--fg);color:var(--bg);font-weight:650;font-size:18px;cursor:pointer}
+.e{color:#C0392B}a{color:inherit}</style>"""
+
+
+def _start_page(wrong=False, logged_in=False):
+    error = '<p class="e">That PIN didn\'t match. Try again.</p>' if wrong else ""
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Start</title>{_STYLE}</head>
+<body><div class="w"><h1>Start Passage</h1>
+<p>This wakes the translation server. It's ready in a minute or two, then you send the audio from this page.</p>
+<form class="c" method="post" action="/start"><label>Host PIN</label>
+<input type="password" name="pin" inputmode="numeric" autocomplete="current-password" autofocus required>{error}
+<button type="submit">Start the service</button></form>
+<p>Listeners open <a href="{SITE}">janetlee.me/passage</a>.</p></div></body></html>"""
+
+
+def _warming_page():
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Starting</title>{_STYLE}</head>
+<body><div class="w"><h1>Starting…</h1><div class="c"><p id="s">Waking the translation server. This takes a minute or two.</p></div>
+<script>const t0=Date.now();async function poll(){{try{{const r=await(await fetch('/ready',{{cache:'no-store'}})).json();
+if(r.ready)return location.replace('/host?waiting=0');if(!r.running)return location.replace('/host');}}catch(e){{}}
+document.getElementById('s').textContent='Waking the translation server ('+Math.round((Date.now()-t0)/1000)+' s). This takes a minute or two.';
+setTimeout(poll,3000);}}poll();</script></div></body></html>"""
+
+
+def _offline_page():
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage</title>{_STYLE}</head>
+<body><div class="w"><h1>Not live right now</h1><p>Passage is on during services and classes.
+Open <a href="{SITE}">janetlee.me/passage</a> when it starts; it connects by itself.</p></div></body></html>"""

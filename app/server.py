@@ -1,10 +1,12 @@
 """Flask app serving the OBS overlay pages and the live transcript API."""
 
+import hashlib
+import hmac
 import threading
 import time
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, render_template, request, abort
+from flask import Flask, Response, jsonify, redirect, render_template, request, abort
 
 import config
 from app import audio, autoscale, settings, speech, transcript
@@ -45,6 +47,88 @@ _translator = None
 def set_translator(translator):
     global _translator
     _translator = translator
+
+
+# --- Host PIN, for a server reachable from the internet ---------------------
+#
+# With config.HOST_PIN set, everything that changes the service (the control
+# page, settings, languages, the audio upload) needs the PIN. Listeners and
+# the OBS overlay only read, so they stay open. With no PIN (the Mac on a
+# local network), nothing is guarded, as before.
+
+HOST_COOKIE = "passage_host"
+OPEN_PATHS = ("/listen", "/api/speech/", "/static/", "/health", "/api/status",
+              "/display/", "/host", "/favicon")
+
+
+def _host_token():
+    return hmac.new(config.HOST_PIN.encode(), b"passage-host", hashlib.sha256).hexdigest()
+
+
+def is_host():
+    if not config.HOST_PIN:
+        return True
+    given = request.cookies.get(HOST_COOKIE) or request.headers.get("X-Passage-Pin-Token") or ""
+    return hmac.compare_digest(given, _host_token())
+
+
+@app.before_request
+def require_host_pin():
+    if not config.HOST_PIN or is_host():
+        return None
+    if request.path.startswith(OPEN_PATHS):
+        return None
+    if request.path == "/api/lines" and request.method == "GET":
+        return None                       # The overlay reads it.
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "host PIN needed"}), 401
+    return redirect("/host")
+
+
+@app.route("/host", methods=["GET", "POST"])
+def host():
+    """Where the person running a service starts it, from any browser."""
+    wrong = False
+    if request.method == "POST" and config.HOST_PIN:
+        pin = (request.form.get("pin") or "").strip()
+        if hmac.compare_digest(pin, config.HOST_PIN):
+            response = redirect("/host")
+            response.set_cookie(HOST_COOKIE, _host_token(), max_age=12 * 3600,
+                                httponly=True, secure=request.is_secure, samesite="Lax")
+            return response
+        time.sleep(1)                     # Slow down guessing.
+        wrong = True
+    return render_template("host.html", authed=is_host(), wrong=wrong,
+                           app_name=config.APP_NAME,
+                           listen=[(name, name.lower()) for name in speech.languages()],
+                           browser_selected=audio.input_state()["device"] == audio.BROWSER)
+
+
+@app.route("/api/ingest", methods=["POST"])
+def api_ingest():
+    """Audio from the host page: 16 kHz mono 16-bit little-endian PCM."""
+    data = request.get_data(cache=False)
+    if len(data) > config.INGEST_MAX_BYTES:
+        return jsonify({"error": "too much audio in one request"}), 413
+    if audio.input_state()["device"] != audio.BROWSER:
+        return jsonify({"error": "The browser is not the selected input. "
+                                 "Choose 'browser' as the input on the control page."}), 409
+    if not audio.push_browser_audio(data):
+        return jsonify({"error": "Still starting: the models are loading."}), 503
+    return ("", 204)
+
+
+@app.route("/api/status")
+def api_status():
+    """Public: is a service live, and which voices are there. The website polls this."""
+    device = audio.input_state()["device"]
+    browser = device == audio.BROWSER
+    return jsonify({
+        "live": audio.browser_live() if browser else True,
+        # Models loaded and capture running: the host page can send audio.
+        "ready": audio.browser_ready() if browser else True,
+        "listen": speech.languages(),
+    })
 
 
 @app.route("/")
@@ -122,10 +206,14 @@ def api_update_settings():
 def api_audio():
     """Input device, level and mute state, polled by the meter."""
     state = audio.input_state()
+    try:
+        found = audio.list_devices()
+    except Exception:                     # A server with no audio system at all.
+        found = []
     state["devices"] = [
         {"name": name, "index": index, "channels": channels}
-        for index, name, channels in audio.list_devices()
-    ]
+        for index, name, channels in found
+    ] + [{"name": audio.BROWSER, "index": audio.BROWSER, "channels": 1}]
     return jsonify(state)
 
 
