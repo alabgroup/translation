@@ -1,0 +1,30 @@
+# Starts a real cloud service with the host PIN, streams a minute of the
+# 2026-12-06 sermon into it like the host page does, checks the translations,
+# voices and "live" signal, then ends the service. A few minutes of GPU time.
+name: Cloud smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/cloud_smoke_test.py
+      - .github/workflows/cloud-smoke-test.yml
+
+concurrency:
+  group: cloud-smoke-test
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Start a service, send audio, check the output
+        env:
+          PASSAGE_HOST_PIN: ${{ secrets.PASSAGE_HOST_PIN }}
+        run: python scripts/cloud_smoke_test.py https://janetcl--passage-front.us-east.modal.run | tee smoke.txt
+      - name: Summary
+        if: always()
+        run: { echo '```json'; sed -n '/^{/,$p' smoke.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
