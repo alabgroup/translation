@@ -63,32 +63,51 @@ def _prepare_argos():
             pkg.install_from_path(match.download())
 
     original = stanza.Pipeline
+    refresh = {"index": True}
 
     def downloading(*args, **kwargs):
-        kwargs["download_method"] = DownloadMethod.DOWNLOAD_RESOURCES
+        # First load per package: fetch a current index (the bundled one is
+        # unreadable). Later loads reuse it, so the checksums written below
+        # stick, while missing models are still downloaded and verified.
+        # Passage itself always reuses it at run time (_keep_stanza_offline).
+        kwargs["download_method"] = (DownloadMethod.DOWNLOAD_RESOURCES if refresh["index"]
+                                     else DownloadMethod.REUSE_RESOURCES)
         return original(*args, **kwargs)
 
     stanza.Pipeline = downloading
-    langs = {l.code: l for l in get_installed_languages()}
     for package in pkg.get_installed_packages():
         stanza_dir = Path(package.package_path) / "stanza"
         (stanza_dir / "resources.json").unlink(missing_ok=True)
-        try:
-            langs["en"].get_translation(langs[package.to_code]).translate("Amen.")
-        except Exception:
-            pass   # Expected on new torch; the files it needed are now on disk.
-        index = json.loads((stanza_dir / "resources.json").read_text())
-        for model in stanza_dir.glob("en/*/*.pt"):
-            entry = index["en"][model.parent.name][model.stem]
+        refresh["index"] = True
+        for attempt in range(6):
+            langs = {l.code: l for l in get_installed_languages()}   # fresh, uncached
             try:
-                torch.load(model, weights_only=True)
-                continue
-            except Exception:
-                pass
-            assert hashlib.md5(model.read_bytes()).hexdigest() == entry["md5"], model
-            torch.save(torch.load(model, map_location="cpu", weights_only=False), model)
-            entry["md5"] = hashlib.md5(model.read_bytes()).hexdigest()
-        (stanza_dir / "resources.json").write_text(json.dumps(index))
+                langs["en"].get_translation(langs[package.to_code]).translate("Amen.")
+                break
+            except Exception as error:
+                print(f"[argos] {package.to_code} attempt {attempt + 1}: {type(error).__name__}", flush=True)
+            refresh["index"] = False
+            index = json.loads((stanza_dir / "resources.json").read_text())
+            for model in stanza_dir.glob("*/*/*.pt"):
+                try:
+                    torch.load(model, weights_only=True)
+                    continue
+                except Exception:
+                    pass
+                entry = index.get(model.parent.parent.name, {}).get(model.parent.name, {}).get(model.stem)
+                if entry is None or hashlib.md5(model.read_bytes()).hexdigest() != entry["md5"]:
+                    # Bundled with the package and not the official file:
+                    # remove it, and stanza fetches and verifies the real one.
+                    print(f"[argos] replacing unverified {model.relative_to(stanza_dir)}", flush=True)
+                    model.unlink()
+                    continue
+                # Official file in the old format current torch refuses:
+                # re-save it in the new format and record its new checksum.
+                torch.save(torch.load(model, map_location="cpu", weights_only=False), model)
+                entry["md5"] = hashlib.md5(model.read_bytes()).hexdigest()
+            (stanza_dir / "resources.json").write_text(json.dumps(index))
+        else:
+            raise RuntimeError(f"could not load the sentence splitter for {package.to_code}")
     stanza.Pipeline = original
 
 

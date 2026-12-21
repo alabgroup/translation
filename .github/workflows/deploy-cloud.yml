@@ -12,6 +12,7 @@ on:
     branches: [claude/gifted-allen-s3oz06, main]
     paths:
       - cloud/**
+      - scripts/modal_gpu_test.py
       - app/**
       - config.py
       - run.py
