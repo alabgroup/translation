@@ -137,6 +137,19 @@ TRANSLATION_FIXES = {
     # "Amen." comes back as "Ámen." - not a Portuguese word.
     "Portuguese": [(r"\bÁmen\b", "Amém"), (r"\bAmen\b", "Amém")],
     "Spanish": [(r"\bAmen\b", "Amén")],
+    # Found replaying a real sermon (2026-12-06). No \b here: Python treats
+    # every Chinese character as a word character, so \b never matches
+    # between two of them. Names follow the Chinese Union Version, and the
+    # church uses 神 rather than 上帝 for God.
+    "Chinese": [
+        (r"真主", "神"),          # Argos sometimes uses the Islamic word for Allah.
+        (r"上帝", "神"),
+        (r"教堂", "教会"),        # The building, not the people; sermons mean the people.
+        (r"诗句", "经文"),        # "Verses" as lines of a poem.
+        (r"马修", "马太"),        # Matthew
+        (r"哈巴克库克", "哈巴谷"),  # Habakkuk
+        (r"赛勒斯", "古列"),       # Cyrus
+    ],
 }
 
 # --- Branding ---
