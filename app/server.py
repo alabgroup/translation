@@ -4,10 +4,10 @@ import threading
 import time
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, abort
+from flask import Flask, Response, jsonify, render_template, request, abort
 
 import config
-from app import audio, autoscale, settings, transcript
+from app import audio, autoscale, settings, speech, transcript
 
 # Set from run.py once the translator has finished loading. Used by the
 # language manager and by /api/test-line, which pushes a manual line through
@@ -223,6 +223,50 @@ def api_test_clear():
     """Wipe the feed and overlay, undoing /api/test-line."""
     transcript.clear_lines()
     return jsonify({"cleared": True})
+
+
+def _colors():
+    return {name: config.LANGUAGE_COLORS.get(name, config.LANGUAGE_COLOR_FALLBACK)
+            for name in transcript.languages()}
+
+
+@app.route("/listen")
+@app.route("/listen/<language>")
+def listen(language=None):
+    """Phone page that plays one language's spoken translation."""
+    voiced = speech.languages()
+    match = transcript.resolve_language(language) if language else None
+    if language and match not in voiced:
+        abort(404, f"No voice for {language!r}. Spoken: {', '.join(voiced) or 'none'}")
+    def words(name):
+        return {**config.LISTEN_STRINGS_DEFAULT, **config.LISTEN_STRINGS.get(name, {})}
+    return render_template("listen.html", language=match, languages=voiced,
+                           app_name=config.APP_NAME, colors=_colors(),
+                           t=words(match), names={n: words(n)["name"] or n for n in voiced})
+
+
+@app.route("/api/speech/<language>")
+def api_speech(language):
+    """Clips newer than ?after=<seq>, plus the capture clock for lag display."""
+    channel = speech.channel(transcript.resolve_language(language))
+    if channel is None:
+        return jsonify({"error": f"no voice for {language!r}"}), 404
+    after = request.args.get("after", default=0, type=int)
+    return jsonify({
+        "now": audio.timeline_now(),
+        "latest": channel.latest_seq(),
+        "clips": channel.clips_after(after),
+    })
+
+
+@app.route("/api/speech/<language>/<int:seq>.wav")
+def api_speech_clip(language, seq):
+    channel = speech.channel(transcript.resolve_language(language))
+    data = channel.clip_audio(seq) if channel else None
+    if data is None:
+        abort(404)
+    return Response(data, mimetype="audio/wav",
+                    headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.route("/health")

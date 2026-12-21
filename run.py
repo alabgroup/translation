@@ -14,7 +14,7 @@ import traceback
 from waitress import serve
 
 import config
-from app import audio, autoscale, transcribe, transcript
+from app import audio, autoscale, speech, transcribe, transcript
 from app.sentences import SentenceBuffer
 from app.server import app, set_translator
 from app.translate import Translator
@@ -37,6 +37,8 @@ def make_emitter(translator):
             began = time.time()
             translations = translator.translate(text)
             transcript.add_line(text, translations, start, end)
+            if config.SPEECH_ENABLED:
+                speech.speak(text, translations, start, end)
 
             print(f"\n[{end - start:.1f}s audio, {time.time() - began:.1f}s translating]")
             print(f"  {config.SOURCE_LANG}: {text}")
@@ -83,8 +85,10 @@ def main():
                         help="Where in the recording to start")
     parser.add_argument("--replay-seconds", type=float, metavar="SECONDS",
                         help="How much of the recording to play")
+    parser.add_argument("--port", type=int, help="Serve on this port (overrides config.PORT)")
     parser.add_argument("--no-autoscale", action="store_true",
                         help="Keep the Whisper model fixed instead of stepping it down under load")
+    parser.add_argument("--no-speech", action="store_true", help="Subtitles only, no spoken translation")
     args = parser.parse_args()
 
     if args.list_devices:
@@ -104,8 +108,13 @@ def main():
         audio.set_device(config.INPUT_DEVICE)
         audio.REPLAY_START_SECONDS = args.replay_start
         audio.REPLAY_SECONDS = args.replay_seconds
+        config.SPEECH_SAVE_CLIPS = True     # keep clips so the run can be heard back
+    if args.port:
+        config.PORT = args.port
     if args.no_autoscale:
         autoscale.set_enabled(False)
+    if args.no_speech:
+        config.SPEECH_ENABLED = False
 
     start_server()
     print(f"\nControl page:  http://localhost:{config.PORT}/")
@@ -125,6 +134,10 @@ def main():
     # Shared by the language manager and the manual test-line endpoint.
     set_translator(translator)
     transcribe.load_model()
+    if config.SPEECH_ENABLED:
+        voiced = speech.start()
+        print(f"Spoken:        {', '.join(voiced) or 'none (no voices configured)'}"
+              f"  ->  http://<this-mac>:{config.PORT}/listen")
 
     stop_event = threading.Event()
 

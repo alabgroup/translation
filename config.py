@@ -187,3 +187,65 @@ WRITE_SRT = True           # Write transcript/translation .srt files next to the
 # model. Off by default: it records everything the microphone hears, and at
 # roughly 115 MB per hour an always-on service would fill the disk.
 RECORD_AUDIO = False
+
+# --- Spoken translation (prototype) ---
+# Each target language with a voice here is also spoken aloud, and served to
+# phones at /listen/<language>. Voices are macOS system voices: `say -v '?'`
+# lists them. Download higher-quality ("Enhanced"/"Premium") variants under
+# System Settings > Accessibility > Spoken Content > System Voice > Manage Voices.
+SPEECH_ENABLED = True
+SPEECH_VOICES = {
+    "Spanish": "Eddy (Spanish (Mexico))",          # male, es_MX
+    "Chinese": "Eddy (Chinese (China mainland))",  # male, Mandarin
+    "Portuguese": "Luciana",    # pt_BR
+    "French": "Thomas",         # fr_FR
+    "Arabic": "Majed",
+}
+SPEECH_SAMPLE_RATE = 22050
+# "say" uses the macOS voices above. "kokoro" uses Kokoro-82M, a local neural
+# voice model that sounds far more natural; it needs the kokoro package, so run
+# with .venv-tts (see scripts/speak_live.py --engine kokoro).
+SPEECH_ENGINE = "say"
+KOKORO_SPEED = 1.15                    # Kokoro's natural pace reads slow for a sermon.
+KOKORO_VOICES = {
+    "Spanish": ("e", "em_alex"),       # male
+    "Chinese": ("z", "zm_yunjian"),    # male, Mandarin
+}
+# Words per minute for `say`. The voice speeds up from BASE toward MAX as the
+# listener falls behind: natural pace below CATCHUP_START seconds of backlog,
+# full speed at CATCHUP_FULL.
+SPEECH_BASE_RATE = 200
+SPEECH_MAX_RATE = 280           # "rate" catch-up only.
+# How the voice catches up: "tempo" time-stretches the finished clip with
+# ffmpeg, keeping pitch and natural phrasing; "rate" makes the voice talk
+# faster. Falls back to "rate" when ffmpeg is not installed.
+SPEECH_CATCHUP = "tempo"
+SPEECH_MAX_TEMPO = 1.4          # "tempo" catch-up: 1.4x = the same headroom as 200 -> 280 wpm.
+SPEECH_CATCHUP_START = 1.5
+SPEECH_CATCHUP_FULL = 6.0
+# A sentence that could only start this long after it was said is skipped:
+# hearing it that late is more confusing than missing it.
+SPEECH_MAX_LAG_SECONDS = 15.0
+SPEECH_KEEP_CLIPS = 60          # Clips held in memory for listeners to fetch.
+SPEECH_SAVE_CLIPS = False       # Also write each clip to output/<run>/speech/ (replay turns this on).
+
+# Listener-page wording in each spoken language: the people using /listen are
+# exactly the ones who may not read English. Languages missing here fall back
+# to English.
+LISTEN_STRINGS = {
+    "Spanish": dict(name="Español", start="Empezar a escuchar", tap="Toca abajo para empezar.",
+                    listening="Escuchando…", waiting="Escuchando — esperando al predicador",
+                    live="En vivo", behind="{s} s detrás del predicador",
+                    resume="Toca para continuar", reconnecting="Reconectando…",
+                    hint="Usa audífonos: también oirás al predicador en la sala."),
+    "Chinese": dict(name="中文", start="开始收听", tap="点击下方开始。",
+                    listening="正在收听…", waiting="正在收听 — 等待讲员",
+                    live="直播中", behind="比讲员慢 {s} 秒",
+                    resume="点击继续", reconnecting="正在重新连接…",
+                    hint="请戴耳机——你也会听到现场讲员的声音。"),
+}
+LISTEN_STRINGS_DEFAULT = dict(name=None, start="Start listening", tap="Tap below to start listening.",
+                              listening="Listening…", waiting="Listening — waiting for the speaker",
+                              live="Live", behind="{s}s behind the speaker",
+                              resume="Tap start to resume", reconnecting="Reconnecting…",
+                              hint="Use earbuds — you'll hear the speaker in the room too.")
