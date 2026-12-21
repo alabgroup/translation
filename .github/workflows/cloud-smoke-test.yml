@@ -27,4 +27,7 @@ jobs:
         run: python scripts/cloud_smoke_test.py https://janetcl--passage-front.us-east.modal.run | tee smoke.txt
       - name: Summary
         if: always()
-        run: { echo '```json'; sed -n '/^{/,$p' smoke.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          sed -n '/^{/,$p' smoke.txt >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
