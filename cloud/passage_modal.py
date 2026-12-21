@@ -154,6 +154,10 @@ def _keep_alive_while_audio():
             state["live_until"] = now + 30
         quiet_for = now - last_audio
         limit = START_GRACE_SECONDS if last_audio == began else IDLE_SHUTDOWN_SECONDS
+        ended = not live and (state.get("running_until") or 0) < now
+        if ended:
+            print("[cloud] the host ended the service: shutting down", flush=True)
+            os._exit(0)
         if quiet_for > limit:
             print(f"[cloud] no host audio for {quiet_for / 60:.0f} min: ending the service", flush=True)
             state["running_until"] = 0

@@ -71,6 +71,7 @@
       <button class="btn" id="mic">Start with this device's microphone</button>
       <button class="btn alt" id="tab" hidden>Share audio from a browser tab</button>
       <button class="btn stop" id="stop" hidden>Stop</button>
+      <button class="btn alt" id="end" hidden>End the service and turn the server off</button>
     </div>
   </div>
 
@@ -220,6 +221,16 @@ const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl:
 $("mic").onclick = () => begin(() => navigator.mediaDevices.getUserMedia({ audio: raw }));
 $("tab").onclick = () => begin(() => navigator.mediaDevices.getDisplayMedia({ video: true, audio: raw }));
 $("stop").onclick = stop;
+// On the cloud server, ending also switches the GPU off at once instead of
+// after 15 quiet minutes. (On the Mac, just close Passage there.)
+const cloud = location.hostname.endsWith(".modal.run");
+$("end").hidden = !cloud;
+$("end").onclick = async () => {
+  if (!confirm("End the service for everyone and turn the server off?")) return;
+  stop();
+  await fetch("/end", { method: "POST", credentials: "same-origin" }).catch(() => {});
+  location.href = "/host";
+};
 // Tab sharing exists on desktop Chrome and Edge; phones only have the microphone.
 $("tab").hidden = !(navigator.mediaDevices?.getDisplayMedia) || /Mobi|Android|iPhone|iPad/.test(navigator.userAgent);
 window.addEventListener("beforeunload", (e) => { if (stream) { e.preventDefault(); e.returnValue = ""; } });
