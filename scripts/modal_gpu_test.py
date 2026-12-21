@@ -1,0 +1,200 @@
+"""Step 1 of docs/cloud-server-plan.md: does Passage keep up on a cloud GPU?
+
+Replays a section of a recorded sermon through the spoken-voice prototype
+(audio-out-prototype branch) on a Modal GPU, exactly as the 4-CPU test did, and
+writes the same measurements: subtitle delay, voice delay, skipped sentences.
+
+Run by .github/workflows/gpu-test.yml, which passes the prototype checkout:
+
+    modal run scripts/modal_gpu_test.py --proto-dir ../proto --out gpu-test
+
+Pass condition (from the plan): the voice skips under 5% of sentences and
+starts within ~6 s of each sentence ending.
+"""
+
+import json
+import re
+import statistics
+import subprocess
+import sys
+from pathlib import Path
+
+import modal
+
+SERMON_URL = ("https://mcdn.podbean.com/mf/web/4rvj26q56bw5wiug/"
+              "261206_Laugh-at-the-Time-to-Come.mp3")
+GPU = "L4"
+
+image = (
+    modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.11")
+    .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl")
+    .pip_install("numpy<2", "faster-whisper", "argostranslate", "kokoro", "soundfile",
+                 "misaki[zh]", "flask", "waitress", "sounddevice")
+    .env({"HF_HUB_DISABLE_XET": "1", "ARGOS_DEVICE_TYPE": "cuda"})
+)
+
+app = modal.App("passage-gpu-test")
+PROTO = "/proto"
+
+
+def _prepare_argos():
+    """Install the es/zh packages and make their sentence splitter loadable.
+
+    Two upstream mismatches, both seen on a fresh machine on 2026-12-21:
+    the packages ship a stanza index current stanza cannot read, and the
+    models stanza then downloads are in a format current torch refuses
+    under weights_only. Refresh the index, re-save the official models
+    (checksum-verified first) and record their new checksums.
+    """
+    import hashlib
+    import argostranslate.package as pkg
+    import stanza
+    import torch
+    from argostranslate.translate import get_installed_languages
+    from stanza.pipeline.core import DownloadMethod
+
+    pkg.update_package_index()
+    for code in ("es", "zh"):
+        if code not in {l.code for l in get_installed_languages()}:
+            match = next(p for p in pkg.get_available_packages()
+                         if p.from_code == "en" and p.to_code == code)
+            pkg.install_from_path(match.download())
+
+    original = stanza.Pipeline
+
+    def downloading(*args, **kwargs):
+        kwargs["download_method"] = DownloadMethod.DOWNLOAD_RESOURCES
+        return original(*args, **kwargs)
+
+    stanza.Pipeline = downloading
+    langs = {l.code: l for l in get_installed_languages()}
+    for package in pkg.get_installed_packages():
+        stanza_dir = Path(package.package_path) / "stanza"
+        (stanza_dir / "resources.json").unlink(missing_ok=True)
+        try:
+            langs["en"].get_translation(langs[package.to_code]).translate("Amen.")
+        except Exception:
+            pass   # Expected on new torch; the files it needed are now on disk.
+        index = json.loads((stanza_dir / "resources.json").read_text())
+        for model in stanza_dir.glob("en/*/*.pt"):
+            entry = index["en"][model.parent.name][model.stem]
+            try:
+                torch.load(model, weights_only=True)
+                continue
+            except Exception:
+                pass
+            assert hashlib.md5(model.read_bytes()).hexdigest() == entry["md5"], model
+            torch.save(torch.load(model, map_location="cpu", weights_only=False), model)
+            entry["md5"] = hashlib.md5(model.read_bytes()).hexdigest()
+        (stanza_dir / "resources.json").write_text(json.dumps(index))
+    stanza.Pipeline = original
+
+
+RUNNER = r'''
+import sys
+sys.path.insert(0, "/proto")
+import faster_whisper
+_Whisper = faster_whisper.WhisperModel
+
+class OnGpu(_Whisper):
+    def __init__(self, size, device="cpu", compute_type="int8", **kwargs):
+        super().__init__(size, device="cuda", compute_type="float16", **kwargs)
+
+faster_whisper.WhisperModel = OnGpu
+import config
+config.SPEECH_ENGINE = "kokoro"
+config.MAX_UTTERANCE_SECONDS = 8.0
+config.WHISPER_MODEL = sys.argv.pop(1)
+sys.argv = ["run.py", *sys.argv[1:]]
+import run
+run.main()
+'''
+
+
+def _subtitle_delays(log, records):
+    """Seconds from each phrase ending to its subtitle, from the run log."""
+    delays, heard = [], 0.0
+    for line in log.splitlines():
+        m = re.match(r"\[heard [\d.]+s in ([\d.]+)s\]", line)
+        if m:
+            heard = float(m.group(1))
+        m = re.match(r"\[[\d.]+s audio, ([\d.]+)s translating\]", line)
+        if m:
+            delays.append(heard + float(m.group(1)))
+    return delays[:len(records)]
+
+
+@app.function(image=image, gpu=GPU, timeout=3600)
+def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
+    import os
+    for rel, data in proto_files.items():
+        path = Path(PROTO) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    os.chdir(PROTO)
+
+    subprocess.run(["curl", "-sL", "-o", "/tmp/sermon.mp3", SERMON_URL], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", "/tmp/sermon.mp3", "-ac", "1",
+                    "-ar", "16000", "-sample_fmt", "s16", "/tmp/sermon.wav"], check=True)
+    _prepare_argos()
+    Path("/tmp/runner.py").write_text(RUNNER)
+
+    run_log = subprocess.run(
+        [sys.executable, "-u", "-W", "ignore", "/tmp/runner.py", model,
+         "--replay", "/tmp/sermon.wav", "--replay-start", str(start),
+         "--replay-seconds", str(seconds), "--no-autoscale"],
+        capture_output=True, text=True, timeout=seconds + 900,
+        env={**os.environ, "PYTHONPATH": PROTO},
+    ).stdout
+
+    run_dir = max(Path(PROTO, "output").glob("2*"), key=lambda p: p.stat().st_mtime)
+    report = subprocess.run(
+        [sys.executable, "-W", "ignore", "scripts/speech_report.py", str(run_dir),
+         "--source", "/tmp/sermon.wav", "--start", str(start)],
+        capture_output=True, text=True, env={**os.environ, "PYTHONPATH": PROTO},
+    ).stdout
+
+    records = [json.loads(l) for l in (run_dir / "transcript.jsonl").read_text().splitlines() if l.strip()]
+    speech = [json.loads(l) for l in (run_dir / "speech.jsonl").read_text().splitlines() if l.strip()]
+    delays = _subtitle_delays(run_log, records)
+    summary = {"gpu": GPU, "whisper_model": model, "lines": len(records),
+               "subtitle_delay_median": round(statistics.median(delays), 1) if delays else None,
+               "subtitle_delay_max": round(max(delays), 1) if delays else None}
+    for language in ("Spanish", "Chinese"):
+        mine = [s for s in speech if s["language"] == language]
+        spoken = [s["lag"] for s in mine if not s["skipped"]]
+        summary[language] = {
+            "sentences": len(mine),
+            "skipped_pct": round(100 * sum(s["skipped"] for s in mine) / max(len(mine), 1), 1),
+            "voice_lag_median": round(statistics.median(spoken), 1) if spoken else None,
+            "synth_seconds_median": round(statistics.median(s["synth_seconds"] for s in mine), 2) if mine else None,
+        }
+    passed = all(summary[l]["skipped_pct"] < 5 and (summary[l]["voice_lag_median"] or 99) <= 6
+                 for l in ("Spanish", "Chinese"))
+    summary["pass"] = passed
+
+    files = {"run.log": run_log.encode(), "report.txt": report.encode(),
+             "summary.json": json.dumps(summary, indent=2, ensure_ascii=False).encode()}
+    for name in ("transcript.jsonl", "speech.jsonl", "listen-Spanish.m4a", "listen-Chinese.m4a"):
+        if (run_dir / name).exists():
+            files[name] = (run_dir / name).read_bytes()
+    return files
+
+
+@app.local_entrypoint()
+def main(proto_dir: str = "../proto", out: str = "gpu-test",
+         start: int = 600, seconds: int = 600, model: str = "small"):
+    root = Path(proto_dir)
+    proto_files = {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file() and ".git" not in p.parts and "output" not in p.parts
+        and p.suffix in {".py", ".txt", ".html", ".css", ".js", ".svg", ".woff2", ".json"}
+    }
+    files = replay.remote(proto_files, start, seconds, model)
+    out_dir = Path(out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (out_dir / name).write_bytes(data)
+    print(files["summary.json"].decode())
+    print(files["report.txt"].decode())

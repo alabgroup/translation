@@ -1,0 +1,76 @@
+# Step 1 of docs/cloud-server-plan.md: replay a sermon through Passage on a
+# Modal GPU and publish the measurements to the gpu-test-results branch.
+#
+# Needs repository secrets MODAL_TOKEN_ID and MODAL_TOKEN_SECRET.
+# Runs when this workflow or the test script changes, or by hand.
+name: GPU test
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Whisper model size
+        default: small
+  push:
+    paths:
+      - .github/workflows/gpu-test.yml
+      - scripts/modal_gpu_test.py
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gpu-test
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check the Modal token is configured
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "::error::Add MODAL_TOKEN_ID and MODAL_TOKEN_SECRET as repository secrets."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          path: main
+
+      - uses: actions/checkout@v4
+        with:
+          ref: audio-out-prototype
+          path: proto
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install modal
+
+      - name: Replay ten minutes of the 2026-12-06 sermon on a GPU
+        working-directory: main
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          modal run scripts/modal_gpu_test.py --proto-dir ../proto --out ../results \
+            --model "${{ github.event.inputs.model || 'small' }}" 2>&1 | tee ../modal.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Publish results to the gpu-test-results branch
+        if: always()
+        run: |
+          mkdir -p results && cp modal.log results/ 2>/dev/null || true
+          cd results
+          git init -q -b gpu-test-results
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "GPU test from ${GITHUB_SHA::7} (run ${GITHUB_RUN_ID})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gpu-test-results
