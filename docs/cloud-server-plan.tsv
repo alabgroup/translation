@@ -1,0 +1,9 @@
+Step	Task	Owner	Estimate (days)	Depends on	Done when
+1	Deploy the existing pipeline to Modal and replay the 2026-12-06 sermon test (10:00–20:00)	Claude	1	Modal account (Janet)	Voice skips under 5% of sentences and starts within ~6 s of each sentence ending
+2	PIN-protected "Send audio" page: mic or Chrome tab audio streamed to the server	Claude	1.5	1	A YouTube tab produces live subtitles and voice
+3	Point janetlee.me/passage at the Modal address; start/stop; auto-off after 30 min of silence	Claude	0.5	2	The page goes live from your phone with no Mac
+4	OBS sends booth audio to the server over SRT	Claude + booth volunteer	1	3	A service is captioned with no browser tab open
+5	Merge the spoken-voice prototype into main with this week's fixes; fix the crash on exit	Claude	1	—	All tests pass; voice uses the Chinese term fixes
+6	Update the Sunday runbook: start, check, fall back to the Mac	Claude	0.5	3	A volunteer can follow it unaided
+0	Decide: OK for sermon audio to be processed in the cloud?	Church leadership	—	—	Yes or no on record
+0	Create a Modal account; confirm pricing on modal.com/pricing	Janet	—	—	Account exists; price checked
