@@ -36,11 +36,17 @@ SENTENCES = [
 @app.function(image=image, gpu=["A10G", "T4"], timeout=1200)
 def probe():
     began = time.time()
+    errlog = open("/tmp/melo-stderr.log", "w")
     worker = subprocess.Popen(["/opt/melo/bin/python", "/opt/melo_worker.py", "KR"],
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errlog, text=True)
     first = worker.stdout.readline()
     load = time.time() - began
-    print(f"worker said {first.strip()} after {load:.1f}s", flush=True)
+    print(f"worker said {first.strip()!r} after {load:.1f}s", flush=True)
+    if "ready" not in first:
+        worker.wait(timeout=30)
+        tail = pathlib.Path("/tmp/melo-stderr.log").read_text()[-6000:]
+        print("WORKER FAILED TO START. Its output:\n" + tail, flush=True)
+        return {"load_seconds": round(load, 1), "error": tail}, {}
     results, clips = [], {}
     for i, text in enumerate(SENTENCES):
         t = time.time()

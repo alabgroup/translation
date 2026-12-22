@@ -25,7 +25,7 @@ jobs:
         run: |
           set -o pipefail
           pip install -q modal
-          PYTHONUNBUFFERED=1 modal run scripts/modal_melo_probe.py 2>&1 | tail -60
+          PYTHONUNBUFFERED=1 modal run scripts/modal_melo_probe.py 2>&1 | grep -v '^\s*$' | tail -150
       - uses: actions/upload-artifact@v4
         if: always()
         with:
