@@ -244,9 +244,15 @@ KOKORO_VOICES = {
     "Portuguese": ("p", "pm_alex"),    # male, Brazilian
     "French": ("f", "ff_siwis"),       # female: Kokoro's only French voice
     "Hindi": ("h", "hm_omega"),        # male
-    # Korean and Arabic: Kokoro has no voice yet, so they are text only
-    # (captions and the listener transcript).
+    # Korean and Arabic: Kokoro has no voice for them. Korean uses MeloTTS
+    # (MELO_VOICES); Arabic is text only (captions and the listener transcript).
 }
+
+# Voices from MeloTTS, for languages Kokoro lacks. MeloTTS needs older
+# libraries than Kokoro, so it runs in its own virtualenv as a worker process
+# (scripts/melo_worker.py); PASSAGE_MELO_PYTHON points at that venv's python.
+MELO_VOICES = {"Korean": "KR"}     # female: MeloTTS's only Korean voice
+MELO_PYTHON = os.environ.get("PASSAGE_MELO_PYTHON") or None
 # Words per minute for `say`. The voice speeds up from BASE toward MAX as the
 # listener falls behind: natural pace below CATCHUP_START seconds of backlog,
 # full speed at CATCHUP_FULL.
@@ -299,7 +305,7 @@ LISTEN_STRINGS.update({
                    listening="듣는 중…", waiting="말씀을 기다리는 중",
                    live="실시간", behind="{s}초 지연",
                    resume="눌러서 계속", reconnecting="다시 연결 중…",
-                   hint="음성 없이 자막만 제공됩니다.",
+                   hint="현장에 계시면 이어폰을 사용하세요.",
                    earlier="위로 스크롤하면 이전 내용을 볼 수 있습니다.", back="실시간으로 돌아가기", offline="아직 시작되지 않았습니다. 이 페이지를 열어 두면 자동으로 연결됩니다.",
                    textonly="자막만"),
     "Arabic": dict(name="العربية", start="ابدأ الاستماع", tap="اضغط أدناه للبدء.",

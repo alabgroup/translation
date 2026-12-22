@@ -24,7 +24,7 @@ def build(site_dir):
     site_dir = Path(site_dir)
     codes = {**config.TARGET_LANGS, **{n: d[2] for n, d in config.DERIVED_LANGS.items()}}
     offered = list(codes)
-    voiced = [name for name in offered if name in config.KOKORO_VOICES]
+    voiced = [name for name in offered if name in config.KOKORO_VOICES or name in config.MELO_VOICES]
     link_for = {name: f"/passage/{codes[name]}/" for name in offered}
     static = site_dir / "static"
     shutil.copytree(Path(server.app.root_path) / "static", static, dirs_exist_ok=True)

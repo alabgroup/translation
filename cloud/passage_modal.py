@@ -57,9 +57,26 @@ def _prepare_models():
     snapshot_download("hexgrad/Kokoro-82M")
 
 
+
+# MeloTTS (the Korean voice) in its own virtualenv: it pins libraries that
+# clash with Kokoro's. Pins worked out in scripts/modal_melo_probe.py.
+MELO_SETUP = [
+    "python -m venv /opt/melo",
+    "/opt/melo/bin/pip install -q --upgrade pip wheel 'setuptools<81'",
+    "/opt/melo/bin/pip install -q 'numpy<2' torch==2.5.1 torchaudio==2.5.1",
+    "/opt/melo/bin/pip install -q git+https://github.com/myshell-ai/MeloTTS.git 'setuptools<81' torch==2.5.1 torchaudio==2.5.1",
+    "/opt/melo/bin/pip install -q python-mecab-ko",
+    "/opt/melo/bin/python -m unidic download",
+]
+# Run the worker once at build time so its models and NLTK data are in the image.
+MELO_WARM = "echo | /opt/melo/bin/python /opt/melo_worker.py KR"
+
 engine_image = (
     modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.11")
-    .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl")
+    .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl", "git", "build-essential")
+    .run_commands(*MELO_SETUP)
+    .add_local_file(REPO / "scripts" / "melo_worker.py", "/opt/melo_worker.py", copy=True)
+    .run_commands(MELO_WARM)
     .pip_install("numpy<2", "faster-whisper", "argostranslate", "kokoro", "soundfile",
                  "misaki[zh]", "flask", "waitress", "sounddevice", "huggingface_hub",
                  "opencc-python-reimplemented")
@@ -72,6 +89,7 @@ engine_image = (
         "PASSAGE_WHISPER_DEVICE": "cuda",
         "PASSAGE_WHISPER_COMPUTE": "float16",
         "PASSAGE_SPEECH_ENGINE": "kokoro",
+        "PASSAGE_MELO_PYTHON": "/opt/melo/bin/python",
         "PYTHONUNBUFFERED": "1",
     })
     # Code last, so a code change does not rebuild the models above.
