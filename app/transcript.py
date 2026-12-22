@@ -26,6 +26,12 @@ _active_language = next(iter(config.TARGET_LANGS), "Source")
 
 MAX_LINES = 50
 
+# The whole service, for listeners scrolling back through what was said.
+# About 500 lines an hour; capped so a server left running for days stays small.
+HISTORY_LINES = 5000
+_history = []
+_history_seq = 0
+
 
 def languages():
     """Every language the overlay can show, source included."""
@@ -138,6 +144,17 @@ def add_line(source_text, translations, start, end):
         del _lines[:-MAX_LINES]
         _revision += 1
 
+        global _history_seq
+        _history_seq += 1
+        _history.append({
+            "seq": _history_seq,
+            "time": _lines[-1]["time"],
+            "source": source_text,
+            "translations": translations,
+            "paragraph_break": paragraph_break,
+        })
+        del _history[:-HISTORY_LINES]
+
         if config.WRITE_SRT:
             _write_srt(config.SOURCE_LANG, source_text, start, end)
             _write_txt(config.SOURCE_LANG, source_text)
@@ -153,6 +170,7 @@ def clear_lines():
     global _revision
     with _lock:
         _lines.clear()
+        _history.clear()
         _revision += 1
 
 
@@ -160,3 +178,24 @@ def snapshot():
     """Return (revision, lines, active language) for the display pages."""
     with _lock:
         return _revision, list(_lines), _active_language
+
+
+def history_after(seq, language=None, limit=1000):
+    """Lines added after `seq`, oldest first, for one language or all.
+
+    Each has its own `seq` (always increasing, unlike the SRT cue number),
+    the English, and the translation in `language` as `text`.
+    """
+    with _lock:
+        newer = [line for line in _history if line["seq"] > seq][:limit]
+        latest = _history_seq
+    out = []
+    for line in newer:
+        item = {"seq": line["seq"], "time": line["time"], "source": line["source"],
+                "paragraph_break": line["paragraph_break"]}
+        if language:
+            item["text"] = line["translations"].get(language, "")
+        else:
+            item["translations"] = line["translations"]
+        out.append(item)
+    return latest, out

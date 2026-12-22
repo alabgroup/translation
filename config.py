@@ -247,18 +247,19 @@ SPEECH_SAVE_CLIPS = False       # Also write each clip to output/<run>/speech/ (
 # to English.
 LISTEN_STRINGS = {
     "Spanish": dict(name="Español", start="Empezar a escuchar", tap="Toca abajo para empezar.",
-                    listening="Escuchando…", waiting="Escuchando — esperando al predicador",
-                    live="En vivo", behind="{s} s detrás del predicador",
+                    listening="Escuchando…", waiting="Escuchando — esperando a quien habla",
+                    live="En vivo", behind="{s} s detrás de quien habla",
                     resume="Toca para continuar", reconnecting="Reconectando…",
-                    hint="Usa audífonos: también oirás al predicador en la sala."),
+                    hint="Si estás en la sala, usa audífonos.", earlier="Desliza hacia arriba para leer lo anterior.", back="Volver a en vivo"),
     "Chinese": dict(name="中文", start="开始收听", tap="点击下方开始。",
                     listening="正在收听…", waiting="正在收听 — 等待讲员",
                     live="直播中", behind="比讲员慢 {s} 秒",
                     resume="点击继续", reconnecting="正在重新连接…",
-                    hint="请戴耳机——你也会听到现场讲员的声音。"),
+                    hint="如果你在现场，请戴耳机。", earlier="向上滑动可查看之前的内容。", back="回到直播"),
 }
 LISTEN_STRINGS_DEFAULT = dict(name=None, start="Start listening", tap="Tap below to start listening.",
                               listening="Listening…", waiting="Listening — waiting for the speaker",
                               live="Live", behind="{s}s behind the speaker",
                               resume="Tap start to resume", reconnecting="Reconnecting…",
-                              hint="Use earbuds — you'll hear the speaker in the room too.")
+                              hint="In the room? Use earbuds.",
+                              earlier="Scroll up to read what was said earlier.", back="Back to live")

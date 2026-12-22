@@ -59,23 +59,35 @@
   }
   #start:active { transform: scale(0.98); }
 
-  #now {
-    font-family: "Lora", Georgia, "Songti SC", serif;
-    font-size: clamp(24px, 7vw, 34px); line-height: 1.35;
-    min-height: 4.2em;
-    transition: opacity 260ms ease;
+  /* The transcript: earlier lines above, the newest large at the bottom.
+     It scrolls on its own, so listeners can read back without losing live. */
+  body.listening-page { height: 100dvh; min-height: 0; overflow: hidden; padding-bottom: 0; }
+  #log {
+    flex: 1; overflow-y: auto; overscroll-behavior: contain;
+    margin: 18px -24px 0; padding: 12px 24px 24px;
+    -webkit-mask-image: linear-gradient(transparent, #000 32px);
+            mask-image: linear-gradient(transparent, #000 32px);
   }
-  #now.waiting { color: var(--label-3); font-style: italic; }
-  /* CJK has no true italic; the browser would shear the glyphs instead. */
-  :lang(zh) #now.waiting { font-style: normal; }
-
-  /* The English it came from, so a bilingual listener can check the translation. */
-  #source {
-    margin-top: -14px;
-    color: var(--label-2); font-size: 16px; line-height: 1.45;
-    padding-left: 12px; border-left: 2px solid color-mix(in oklab, var(--accent) 55%, transparent);
+  #log .inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; }
+  .ln { padding: 8px 0 8px 14px; border-left: 3px solid transparent; transition: border-color 200ms ease; }
+  .ln.para { margin-top: 14px; }
+  .ln .tx { display: block; font-family: "Lora", Georgia, "Songti SC", serif;
+            font-size: 19px; line-height: 1.45; color: var(--label-2); }
+  .ln .en { display: block; font-size: 13.5px; line-height: 1.4; color: var(--label-3); margin-top: 2px; }
+  .ln.latest .tx { font-size: clamp(24px, 6vw, 32px); line-height: 1.35; color: var(--label); }
+  .ln.latest .en { font-size: 15px; color: var(--label-2); }
+  .ln.speaking { border-left-color: var(--accent); }
+  .empty { color: var(--label-3); font-family: "Lora", Georgia, serif; font-style: italic;
+           font-size: clamp(22px, 6vw, 30px); line-height: 1.35; }
+  :lang(zh) .empty { font-style: normal; }
+  .bar { flex: none; max-width: 760px; width: 100%; margin: 0 auto; display: grid; gap: 12px;
+         padding: 14px 0 calc(env(safe-area-inset-bottom) + 20px); position: relative; }
+  #back {
+    position: absolute; top: -52px; left: 50%; transform: translateX(-50%);
+    appearance: none; border: 0; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600;
+    padding: 9px 16px; border-radius: 999px; background: var(--surface-2); color: var(--label);
+    box-shadow: 0 6px 18px rgba(0,0,0,.35);
   }
-  #source:empty { display: none; }
   .status { display: flex; align-items: center; gap: 10px; color: var(--label-2); font-size: 14px; }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--label-3); flex: none; }
   .live .pulse { background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
@@ -86,13 +98,13 @@
   [hidden] { display: none !important; }
 </style>
 </head>
-<body>
+<body{% if language %} class="listening-page"{% endif %}>
 <header>
   <span class="brand">{{ app_name }}</span>
   {% if language %}<span class="lang">{{ t.name or language }}</span>{% endif %}
 </header>
 
-<main>
+<main{% if language %} style="justify-content:flex-start;gap:0;min-height:0"{% endif %}>
 {% if not language %}
   <div class="picker">
     {% for name in languages %}
@@ -102,11 +114,15 @@
     {% endfor %}
   </div>
 {% else %}
-  <div id="now" class="waiting">{{ t.tap }}</div>
-  <div id="source" lang="en"></div>
-  <div class="status" id="status" hidden><span class="pulse"></span><span id="statusText"></span></div>
-  <button id="start" type="button">{{ t.start }}</button>
-  <p class="hint" id="hint">{{ t.hint }}</p>
+  <div id="log" role="log" aria-live="polite" aria-relevant="additions">
+    <div class="inner" id="lines"><p class="empty" id="empty">{{ t.waiting }}</p></div>
+  </div>
+  <div class="bar">
+    <button id="back" type="button" hidden>↓ {{ t.back }}</button>
+    <div class="status" id="status" hidden><span class="pulse"></span><span id="statusText"></span></div>
+    <button id="start" type="button">{{ t.start }}</button>
+    <p class="hint" id="hint">{{ t.hint }} {{ t.earlier }}</p>
+  </div>
 {% endif %}
 </main>
 
@@ -117,7 +133,9 @@ const T = {{ t | tojson }};
 const api = `/api/speech/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
 const player = new Audio();
 player.preload = "auto";
-const nowEl = document.getElementById("now");
+const linesEl = document.getElementById("lines");
+const logEl = document.getElementById("log");
+const backBtn = document.getElementById("back");
 const statusEl = document.getElementById("status");
 const statusText = document.getElementById("statusText");
 const startBtn = document.getElementById("start");
@@ -164,9 +182,7 @@ function playNext() {
   playing = true;
   player.src = `${api}/${clip.seq}.wav`;
   player.play().catch(() => { playing = false; setStatus(T.resume, false); startBtn.hidden = false; });
-  nowEl.classList.remove("waiting");
-  nowEl.textContent = clip.text;
-  document.getElementById("source").textContent = clip.source || "";
+  markSpeaking(clip.source);
   const now = timelineNow();
   const behind = now == null ? null : Math.max(0, now - clip.said_end);
   setStatus(behind == null ? T.live : `${T.live} · ${T.behind.replace("{s}", behind.toFixed(0))}`, true);
@@ -185,9 +201,58 @@ startBtn.addEventListener("click", async () => {
   started = true;
   startBtn.hidden = true;
   statusEl.hidden = false;
-  nowEl.textContent = T.listening;
   setStatus(T.waiting, true);
 });
+
+// --- Transcript: everything said so far, readable with or without audio ---
+const transcriptApi = `/api/transcript/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
+let lastSeq = 0;
+let followLive = true;          // false once the listener scrolls up to read back
+
+function atBottom() { return logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 48; }
+function toBottom(smooth) { logEl.scrollTo({ top: logEl.scrollHeight, behavior: smooth ? "smooth" : "auto" }); }
+
+logEl.addEventListener("scroll", () => {
+  followLive = atBottom();
+  backBtn.hidden = followLive;
+}, { passive: true });
+backBtn.addEventListener("click", () => { followLive = true; backBtn.hidden = true; toBottom(true); });
+
+function addLine(line) {
+  const p = document.createElement("p");
+  p.className = "ln" + (line.paragraph_break ? " para" : "");
+  p.dataset.source = line.source;
+  const tx = document.createElement("span"); tx.className = "tx"; tx.textContent = line.text || line.source;
+  const en = document.createElement("span"); en.className = "en"; en.lang = "en"; en.textContent = line.source;
+  p.append(tx, en);
+  linesEl.append(p);
+}
+
+async function pollTranscript() {
+  try {
+    const res = await fetch(`${transcriptApi}?after=${lastSeq}`, { cache: "no-store" });
+    const body = await res.json();
+    if (body.latest < lastSeq) { linesEl.replaceChildren(); lastSeq = 0; return; }   // server restarted
+    if (!body.lines.length) return;
+    document.getElementById("empty")?.remove();
+    linesEl.querySelector(".ln.latest")?.classList.remove("latest");
+    body.lines.forEach(addLine);
+    lastSeq = body.lines[body.lines.length - 1].seq;
+    linesEl.lastElementChild.classList.add("latest");
+    if (followLive) toBottom(false);
+  } catch (e) {}
+}
+
+function markSpeaking(source) {
+  linesEl.querySelectorAll(".ln.speaking").forEach((el) => el.classList.remove("speaking"));
+  const all = [...linesEl.querySelectorAll(".ln")];
+  for (let i = all.length - 1; i >= Math.max(0, all.length - 40); i--) {
+    if (all[i].dataset.source === source) { all[i].classList.add("speaking"); return; }
+  }
+}
+
+pollTranscript();
+setInterval(pollTranscript, 1500);
 
 poll();
 setInterval(poll, 600);

@@ -57,7 +57,7 @@ def set_translator(translator):
 # local network), nothing is guarded, as before.
 
 HOST_COOKIE = "passage_host"
-OPEN_PATHS = ("/listen", "/api/speech/", "/static/", "/health", "/api/status",
+OPEN_PATHS = ("/listen", "/api/speech/", "/api/transcript", "/static/", "/health", "/api/status",
               "/display/", "/host", "/favicon")
 
 
@@ -331,6 +331,18 @@ def listen(language=None):
     return render_template("listen.html", language=match, languages=voiced,
                            app_name=config.APP_NAME, colors=_colors(),
                            t=words(match), names={n: words(n)["name"] or n for n in voiced})
+
+
+@app.route("/api/transcript")
+@app.route("/api/transcript/<language>")
+def api_transcript(language=None):
+    """Everything said since ?after=<seq>, so listeners can scroll back."""
+    match = transcript.resolve_language(language) if language else None
+    if language and match is None:
+        return jsonify({"error": f"unknown language {language!r}"}), 404
+    latest, lines = transcript.history_after(request.args.get("after", default=0, type=int),
+                                             None if match in (None, "Source") else match)
+    return jsonify({"latest": latest, "lines": lines})
 
 
 @app.route("/api/speech/<language>")
