@@ -1,0 +1,33 @@
+# Does MeloTTS (Korean voice) install and run on a Modal GPU? See scripts/modal_melo_probe.py.
+name: Melo probe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/modal_melo_probe.py
+      - scripts/melo_worker.py
+      - .github/workflows/melo-probe.yml
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Probe
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          set -o pipefail
+          pip install -q modal
+          PYTHONUNBUFFERED=1 modal run scripts/modal_melo_probe.py 2>&1 | tail -60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: melo-probe
+          path: melo-probe/
