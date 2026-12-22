@@ -6,10 +6,16 @@ grammar in languages that inflect for what comes later, so a fragment that
 does not end in terminal punctuation is held briefly and joined to whatever
 follows.
 
+Whisper also ends every chunk it is given with a full stop, even when the
+chunk was cut mid-sentence because it hit the length limit. So when a cut
+was forced rather than made at a pause, the full sentences before it go out
+at once and the last piece is held for what follows.
+
 Holding cannot be open-ended: if the speaker stops entirely, the held text
 must still reach the screen. A watchdog flushes anything held too long.
 """
 
+import re
 import threading
 import time
 
@@ -30,6 +36,7 @@ class SentenceBuffer:
         self._start = None
         self._end = None
         self._held_since = None
+        self._unsure_tail = False   # the held piece's "..." was our guess, not Whisper's
 
     @staticmethod
     def _is_complete(text):
@@ -51,30 +58,72 @@ class SentenceBuffer:
     def _take(self):
         """Return and clear whatever is held. Caller must hold the lock."""
         text, start, end = self._pending_text(), self._start, self._end
+        if self._unsure_tail and text.endswith("..."):
+            text = text[:-3] + "."          # the speaker had finished after all
+        self._unsure_tail = False
         self._parts, self._start, self._end, self._held_since = [], None, None, None
         return text, start, end
 
-    def add(self, text, start, end):
-        """Add one transcribed utterance, emitting when the sentence closes."""
+    # Where one sentence ends and the next begins inside a chunk.
+    _BOUNDARY = re.compile(r"(?<=[.?!\u2026\u3002\uff1f\uff01])\s+")
+
+    def add(self, text, start, end, paused=True):
+        """Add one transcribed utterance, emitting when the sentence closes.
+
+        `paused` is False when the audio was cut by the length limit rather
+        than by the speaker pausing: then its final full stop is not trusted.
+        """
         if not config.MERGE_INCOMPLETE_SENTENCES:
             self._emit(text, start, end)
             return
 
+        out = []
         with self._lock:
             if self._start is None:
                 self._start = start
             self._parts.append(text)
             self._end = end
+            self._unsure_tail = False
 
             merged = self._pending_text()
             too_long = len(merged.split()) >= config.MAX_MERGED_WORDS
-            if not (self._is_complete(merged) or too_long):
+            if too_long:
+                out.append(self._take())
+            elif not self._is_complete(merged):
                 # Hold it, and start the clock if this is the first fragment.
                 self._held_since = self._held_since or time.monotonic()
-                return
-            ready = self._take()
+            else:
+                sentences = self._BOUNDARY.split(merged)
+                tail = sentences[-1]
+                doubtful = not paused
+                if doubtful and len(sentences) > 1:
+                    # Send the whole sentences now; keep the last for what follows.
+                    head = " ".join(sentences[:-1])
+                    span = self._end - self._start
+                    split_at = self._start + span * len(head) / max(len(merged), 1)
+                    out.append((head, self._start, split_at))
+                    self._parts, self._start = [self._unsure(tail)], split_at
+                    self._unsure_tail = True
+                    self._held_since = time.monotonic()
+                elif doubtful:
+                    self._parts = [self._unsure(tail)]
+                    self._unsure_tail = True
+                    self._held_since = self._held_since or time.monotonic()
+                else:
+                    out.append(self._take())
 
-        self._emit(*ready)
+        for ready in out:
+            self._emit(*ready)
+
+    @staticmethod
+    def _unsure(text):
+        """Mark a held piece's final full stop as possibly Whisper's guess.
+
+        Written as "..." so it is dropped when the continuation arrives, and
+        kept as a real full stop if the speaker turns out to have finished.
+        """
+        text = text.rstrip()
+        return text[:-1] + "..." if text.endswith(".") and not text.endswith("...") else text
 
     def flush_if_stale(self):
         """Emit held text that has waited too long. Called by the watchdog."""

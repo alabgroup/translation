@@ -67,7 +67,7 @@ def audio_loop(sentences, stop_event):
             print(f"[heard {end - start:.1f}s in {time.time() - began:.1f}s] {text}")
             # Held until the sentence closes, so a dramatic pause does not get
             # translated as half a clause.
-            sentences.add(text, start, end)
+            sentences.add(text, start, end, paused=audio.last_cut_was_pause)
         except Exception:
             print("\n[error] skipped one utterance:")
             traceback.print_exc()

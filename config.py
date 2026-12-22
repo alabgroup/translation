@@ -47,7 +47,7 @@ CPU_UPGRADE_SUSTAINED_CHECKS = 6   # ~60s of calm before trusting it is over.
 # and join it to what follows before translating.
 MERGE_INCOMPLETE_SENTENCES = True
 SENTENCE_ENDINGS = ".?!\u2026\u3002\uff1f\uff01"
-MAX_HOLD_SECONDS = 6.0       # Emit a held fragment anyway after this long.
+MAX_HOLD_SECONDS = 10.0      # Emit a held fragment anyway after this long (one chunk plus transcription).
 MAX_MERGED_WORDS = 60        # Never let a merged sentence grow past this.
 
 # Biases Whisper toward names and terms it would otherwise mishear. This is a
