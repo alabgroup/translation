@@ -14,8 +14,9 @@ MELO_SETUP = [
     "python -m venv /opt/melo",
     # librosa 0.9 (pinned by MeloTTS) imports pkg_resources, gone from setuptools 81.
     "/opt/melo/bin/pip install -q --upgrade pip wheel 'setuptools<81'",
-    "/opt/melo/bin/pip install -q 'numpy<2' torch torchaudio",
-    "/opt/melo/bin/pip install -q git+https://github.com/myshell-ai/MeloTTS.git 'setuptools<81'",
+    # Newer torch dropped torch.jit.script, which MeloTTS uses; 2.5.1 matches CUDA 12.4.
+    "/opt/melo/bin/pip install -q 'numpy<2' torch==2.5.1 torchaudio==2.5.1",
+    "/opt/melo/bin/pip install -q git+https://github.com/myshell-ai/MeloTTS.git 'setuptools<81' torch==2.5.1 torchaudio==2.5.1",
     "/opt/melo/bin/python -m unidic download",
 ]
 
