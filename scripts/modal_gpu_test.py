@@ -56,7 +56,7 @@ def _prepare_argos():
     from stanza.pipeline.core import DownloadMethod
 
     pkg.update_package_index()
-    for code in ("es", "zh"):
+    for code in ("es", "zh", "pt", "fr", "ko", "ar"):
         if code not in {l.code for l in get_installed_languages()}:
             match = next(p for p in pkg.get_available_packages()
                          if p.from_code == "en" and p.to_code == code)
@@ -211,7 +211,8 @@ def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
     summary = {"gpu": GPU, "whisper_model": model, "lines": len(records),
                "subtitle_delay_median": round(statistics.median(delays), 1) if delays else None,
                "subtitle_delay_max": round(max(delays), 1) if delays else None}
-    for language in ("Spanish", "Chinese"):
+    voiced = ("Spanish", "Chinese", "Portuguese", "French")
+    for language in voiced:
         mine = [s for s in speech if s["language"] == language]
         spoken = [s["lag"] for s in mine if not s["skipped"]]
         summary[language] = {
@@ -221,12 +222,16 @@ def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
             "synth_seconds_median": round(statistics.median(s["synth_seconds"] for s in mine), 2) if mine else None,
         }
     passed = all(summary[l]["skipped_pct"] < 5 and (summary[l]["voice_lag_median"] or 99) <= 6
-                 for l in ("Spanish", "Chinese"))
+                 for l in voiced)
+    # Text-only languages: every line should carry a translation.
+    for language in ("Korean", "Arabic"):
+        summary[language] = {"translated_lines": sum(1 for r in records if r["translations"].get(language))}
     summary["pass"] = passed
 
     files = {"run.log": run_log.encode(), "report.txt": report.encode(),
              "summary.json": json.dumps(summary, indent=2, ensure_ascii=False).encode()}
-    for name in ("transcript.jsonl", "speech.jsonl", "listen-Spanish.m4a", "listen-Chinese.m4a"):
+    for name in ("transcript.jsonl", "speech.jsonl", "listen-Spanish.m4a", "listen-Chinese.m4a",
+                 "listen-Portuguese.m4a", "listen-French.m4a"):
         if (run_dir / name).exists():
             files[name] = (run_dir / name).read_bytes()
     return files

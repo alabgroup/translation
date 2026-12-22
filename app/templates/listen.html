@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ {'Spanish':'es','Chinese':'zh-Hans'}.get(language, 'en') }}">
+<html lang="{{ {'Spanish':'es','Chinese':'zh-Hans','Portuguese':'pt','French':'fr','Korean':'ko','Arabic':'ar'}.get(language, 'en') }}"{% if language == 'Arabic' %} dir="rtl"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -36,7 +36,15 @@
   }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .brand { font-weight: 600; letter-spacing: -0.01em; }
-  .lang { color: var(--accent); font-weight: 600; }
+  .brand { color: var(--label); text-decoration: none; }
+  .switch select {
+    appearance: none; -webkit-appearance: none; cursor: pointer;
+    font: inherit; font-weight: 600; color: var(--accent);
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23a3a9b5' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
+    border: 0; border-radius: 999px; padding: 7px 32px 7px 14px;
+  }
+  [dir=rtl] .ln .en { text-align: right; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
 
   .picker { display: grid; gap: 12px; }
@@ -73,7 +81,7 @@
   .ln.para { margin-top: 14px; }
   .ln .tx { display: block; font-family: "Lora", Georgia, "Songti SC", serif;
             font-size: 19px; line-height: 1.45; color: var(--label-2); }
-  .ln .en { display: block; font-size: 13.5px; line-height: 1.4; color: var(--label-3); margin-top: 2px; }
+  .ln .en { direction: ltr; unicode-bidi: isolate; display: block; font-size: 13.5px; line-height: 1.4; color: var(--label-3); margin-top: 2px; }
   .ln.latest .tx { font-size: clamp(24px, 6vw, 32px); line-height: 1.35; color: var(--label); }
   .ln.latest .en { font-size: 15px; color: var(--label-2); }
   .ln.speaking { border-left-color: var(--accent); }
@@ -100,8 +108,14 @@
 </head>
 <body{% if language %} class="listening-page"{% endif %}>
 <header>
-  <span class="brand">{{ app_name }}</span>
-  {% if language %}<span class="lang">{{ t.name or language }}</span>{% endif %}
+  <a class="brand" href="https://janetlee.me/passage/">{% if language == "Arabic" %}→{% else %}←{% endif %} {{ app_name }}</a>
+  {% if language %}
+  <label class="switch"><span class="sr">Language</span>
+    <select id="switch" aria-label="Language">
+      {% for name in languages %}<option value="{{ name | lower }}"{% if name == language %} selected{% endif %}>{{ names[name] }}{% if name not in voiced %} · {{ t.textonly }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
 </header>
 
 <main{% if language %} style="justify-content:flex-start;gap:0;min-height:0"{% endif %}>
@@ -120,7 +134,7 @@
   <div class="bar">
     <button id="back" type="button" hidden>↓ {{ t.back }}</button>
     <div class="status" id="status" hidden><span class="pulse"></span><span id="statusText"></span></div>
-    <button id="start" type="button">{{ t.start }}</button>
+    {% if has_voice %}<button id="start" type="button">{{ t.start }}</button>{% endif %}
     <p class="hint" id="hint">{{ t.hint }} {{ t.earlier }}</p>
   </div>
 {% endif %}
@@ -129,6 +143,11 @@
 {% if language %}
 <script>
 const LANGUAGE = {{ language | tojson }};
+// Switch language straight away.
+document.getElementById("switch").addEventListener("change", (e) => {
+  location.href = `/listen/${e.target.value}`;
+});
+const HAS_VOICE = {{ has_voice | tojson }};
 const T = {{ t | tojson }};
 const api = `/api/speech/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
 const player = new Audio();
@@ -194,7 +213,7 @@ function playNext() {
 player.addEventListener("ended", () => { playing = false; playNext(); });
 player.addEventListener("error", () => { playing = false; playNext(); });
 
-startBtn.addEventListener("click", async () => {
+if (startBtn) startBtn.addEventListener("click", async () => {
   // iOS only lets audio play after a tap; unlock the element with silence.
   player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=";
   try { await player.play(); } catch (e) {}
@@ -254,8 +273,7 @@ function markSpeaking(source) {
 pollTranscript();
 setInterval(pollTranscript, 1500);
 
-poll();
-setInterval(poll, 600);
+if (HAS_VOICE) { poll(); setInterval(poll, 600); }
 </script>
 {% endif %}
 </body>

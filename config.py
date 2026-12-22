@@ -102,6 +102,10 @@ PARAGRAPH_GAP_SECONDS = 3.0
 TARGET_LANGS = {
     "Spanish": "es",
     "Chinese": "zh",
+    "Portuguese": "pt",
+    "French": "fr",
+    "Korean": "ko",
+    "Arabic": "ar",
 }
 # Portuguese is installed and configured below; add "Portuguese": "pt" back
 # here to bring it on screen again.
@@ -168,7 +172,10 @@ LANGUAGE_COLORS = {
     "Source":     "#8E9AAF",   # Granite
     "Spanish":    "#E8875A",   # Sorrento Tangerine
     "Chinese":    "#5FB79A",   # Eucalyptus
-    "Portuguese": "#A896E8",   # Luberon Lavender (inactive)
+    "Portuguese": "#A896E8",   # Luberon Lavender
+    "French":     "#5B8FD9",   # Riviera Blue
+    "Korean":     "#D9647A",   # Camellia
+    "Arabic":     "#C9A24A",   # Saffron
 }
 LANGUAGE_COLOR_FALLBACK = "#8E9AAF"
 
@@ -223,6 +230,10 @@ KOKORO_SPEED = 1.15                    # Kokoro's natural pace reads slow for a 
 KOKORO_VOICES = {
     "Spanish": ("e", "em_alex"),       # male
     "Chinese": ("z", "zm_yunjian"),    # male, Mandarin
+    "Portuguese": ("p", "pm_alex"),    # male, Brazilian
+    "French": ("f", "ff_siwis"),       # female: Kokoro's only French voice
+    # Korean and Arabic: Kokoro has no voice yet, so they are text only
+    # (captions and the listener transcript).
 }
 # Words per minute for `say`. The voice speeds up from BASE toward MAX as the
 # listener falls behind: natural pace below CATCHUP_START seconds of backlog,
@@ -257,9 +268,43 @@ LISTEN_STRINGS = {
                     resume="点击继续", reconnecting="正在重新连接…",
                     hint="如果你在现场，请戴耳机。", earlier="向上滑动可查看之前的内容。", back="回到直播"),
 }
+LISTEN_STRINGS.update({
+    "Portuguese": dict(name="Português", start="Começar a ouvir", tap="Toque abaixo para começar.",
+                       listening="Ouvindo…", waiting="Ouvindo — esperando quem fala",
+                       live="Ao vivo", behind="{s} s atrás de quem fala",
+                       resume="Toque para continuar", reconnecting="Reconectando…",
+                       hint="Se estiver no local, use fones de ouvido.",
+                       earlier="Deslize para cima para ler o que foi dito antes.", back="Voltar ao vivo",
+                       textonly="Somente texto"),
+    "French": dict(name="Français", start="Commencer l'écoute", tap="Touchez ci-dessous pour commencer.",
+                   listening="Écoute…", waiting="Écoute — en attente de l'orateur",
+                   live="En direct", behind="{s} s de retard sur l'orateur",
+                   resume="Touchez pour reprendre", reconnecting="Reconnexion…",
+                   hint="Sur place, utilisez des écouteurs.",
+                   earlier="Faites défiler vers le haut pour relire.", back="Revenir au direct",
+                   textonly="Texte seulement"),
+    "Korean": dict(name="한국어", start="듣기 시작", tap="아래를 눌러 시작하세요.",
+                   listening="듣는 중…", waiting="말씀을 기다리는 중",
+                   live="실시간", behind="{s}초 지연",
+                   resume="눌러서 계속", reconnecting="다시 연결 중…",
+                   hint="음성 없이 자막만 제공됩니다.",
+                   earlier="위로 스크롤하면 이전 내용을 볼 수 있습니다.", back="실시간으로 돌아가기",
+                   textonly="자막만"),
+    "Arabic": dict(name="العربية", start="ابدأ الاستماع", tap="اضغط أدناه للبدء.",
+                   listening="جارٍ الاستماع…", waiting="في انتظار المتحدث",
+                   live="مباشر", behind="متأخر {s} ث",
+                   resume="اضغط للمتابعة", reconnecting="جارٍ إعادة الاتصال…",
+                   hint="النص فقط، بدون صوت.",
+                   earlier="مرّر لأعلى لقراءة ما قيل سابقًا.", back="العودة إلى البث المباشر",
+                   textonly="نص فقط"),
+})
+for _strings in LISTEN_STRINGS.values():
+    _strings.setdefault("textonly", "Text only")
+
 LISTEN_STRINGS_DEFAULT = dict(name=None, start="Start listening", tap="Tap below to start listening.",
                               listening="Listening…", waiting="Listening — waiting for the speaker",
                               live="Live", behind="{s}s behind the speaker",
                               resume="Tap start to resume", reconnecting="Reconnecting…",
                               hint="In the room? Use earbuds.",
-                              earlier="Scroll up to read what was said earlier.", back="Back to live")
+                              earlier="Scroll up to read what was said earlier.", back="Back to live",
+                              textonly="Text only")

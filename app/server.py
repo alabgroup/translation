@@ -321,16 +321,17 @@ def _colors():
 @app.route("/listen")
 @app.route("/listen/<language>")
 def listen(language=None):
-    """Phone page that plays one language's spoken translation."""
+    """Listener page for one language: the transcript, plus the voice if it has one."""
     voiced = speech.languages()
+    offered = [name for name in transcript.languages() if name != "Source"]
     match = transcript.resolve_language(language) if language else None
-    if language and match not in voiced:
-        abort(404, f"No voice for {language!r}. Spoken: {', '.join(voiced) or 'none'}")
+    if language and match not in offered:
+        abort(404, f"No language {language!r}. Offered: {', '.join(offered)}")
     def words(name):
         return {**config.LISTEN_STRINGS_DEFAULT, **config.LISTEN_STRINGS.get(name, {})}
-    return render_template("listen.html", language=match, languages=voiced,
-                           app_name=config.APP_NAME, colors=_colors(),
-                           t=words(match), names={n: words(n)["name"] or n for n in voiced})
+    return render_template("listen.html", language=match, languages=offered, voiced=voiced,
+                           has_voice=match in voiced, app_name=config.APP_NAME, colors=_colors(),
+                           t=words(match), names={n: words(n)["name"] or n for n in offered})
 
 
 @app.route("/api/transcript")
