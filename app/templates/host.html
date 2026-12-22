@@ -7,22 +7,36 @@
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <title>{{ app_name }} · Host</title>
 <style>
-  :root { color-scheme: light dark;
+  /* The same tokens as janetlee.me/passage. */
+  :root { color-scheme: light;
     --canvas: #f7f6f3; --surface: #fff; --surface-2: #f0eee9; --line: #e5e2dc;
-    --label: #16181c; --label-2: #4f555e; --ok: #3E9C7D; --warn: #C8653A; --bad: #C0392B; }
-  @media (prefers-color-scheme: dark) { :root {
+    --label: #16181c; --label-2: #4f555e; --label-3: #6f747d; --ok: #3E9C7D; --warn: #B8572C; --bad: #B83A2E;
+    --shadow: 0 1px 2px rgba(22,24,28,.04), 0 8px 24px rgba(22,24,28,.06); }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark;
     --canvas: #15171b; --surface: #1d2026; --surface-2: #272b33; --line: #2e323a;
-    --label: #f3f4f6; --label-2: #b6bcc6; --ok: #5FB79A; --warn: #E8875A; --bad: #E06C5F; } }
+    --label: #f3f4f6; --label-2: #b6bcc6; --label-3: #8a909b; --ok: #5FB79A; --warn: #E8875A; --bad: #E06C5F;
+    --shadow: 0 1px 2px rgba(0,0,0,.2); } }
+  /* Brand signature: the logo's gradient as a hairline along the top. */
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 10;
+                 background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); pointer-events: none; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--canvas); color: var(--label);
-         font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  .wrap { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 6px; }
+  body { margin: 0; color: var(--label); -webkit-font-smoothing: antialiased;
+         font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: radial-gradient(40rem 22rem at 10% -6rem, rgba(95,183,154,.14), transparent 70%),
+                     radial-gradient(36rem 20rem at 95% -6rem, rgba(232,135,90,.11), transparent 70%), var(--canvas); }
+  .wrap { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 22px) 20px 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px;
+           color: var(--label); text-decoration: none; margin-bottom: 36px; }
+  .mark { width: 28px; height: 28px; border-radius: 8px; flex: none;
+          background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); }
+  h1 { font-size: clamp(30px, 8vw, 38px); line-height: 1.1; letter-spacing: -0.025em; margin: 0 0 8px; font-weight: 750; }
   .sub { color: var(--label-2); margin: 0 0 24px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px;
+          margin-bottom: 16px; box-shadow: var(--shadow); }
   .card h2 { font-size: 18px; margin: 0 0 10px; }
   button, input { font: inherit; }
-  .btn { display: block; width: 100%; padding: 16px; border-radius: 14px; border: 0; cursor: pointer;
+  .btn:active { transform: scale(.985); }
+  .btn { transition: transform 120ms ease; display: block; width: 100%; padding: 16px; border-radius: 14px; border: 0; cursor: pointer;
          background: var(--label); color: var(--canvas); font-weight: 650; font-size: 18px; }
   .btn.alt { background: var(--surface-2); color: var(--label); margin-top: 10px; }
   .btn.stop { background: var(--bad); color: #fff; }
@@ -33,13 +47,26 @@
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--label-2); flex: none; }
   .dot.on { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
   .meter { height: 10px; border-radius: 6px; background: var(--surface-2); overflow: hidden; margin: 14px 0 6px; }
-  .meter i { display: block; height: 100%; width: 0; background: var(--ok); transition: width 80ms linear; }
+  /* Level meter: the logo's gradient, laid across the full width and revealed
+     as the level rises, so loud audio shows amber and then coral. */
+  .meter { position: relative; }
+  .meter i { display: block; height: 100%; width: 0; transition: width 80ms linear;
+             background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); background-size: 100cqw 100%; }
+  .meter { container-type: inline-size; }
   .small { color: var(--label-2); font-size: 15px; margin: 6px 0 0; }
   .err { color: var(--bad); }
-  ul.links { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-  ul.links li { display: flex; justify-content: space-between; gap: 12px; align-items: center;
-                padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 15px; }
-  ul.links code { overflow-wrap: anywhere; }
+  a { color: inherit; }
+  /* Tap a link to copy it. */
+  ul.links { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px;
+             grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  ul.links li { margin: 0; }
+  ul.links button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; gap: 1px;
+                    padding: 11px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid transparent; }
+  ul.links button:hover { border-color: var(--line); }
+  ul.links button:focus-visible { outline: 2px solid var(--ok); }
+  ul.links .n { font-size: 14px; color: var(--label-2); }
+  ul.links code { font: 600 15px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+  ul.links .copied code::after { content: "  ✓ copied"; color: var(--ok); font-family: -apple-system, sans-serif; font-weight: 600; }
   ol { padding-left: 20px; margin: 0; color: var(--label-2); }
   ol li { margin-bottom: 6px; }
   [hidden] { display: none !important; }
@@ -47,6 +74,7 @@
 </head>
 <body>
 <div class="wrap">
+  <a class="brand" href="https://janetlee.me/passage/"><span class="mark" aria-hidden="true"></span>{{ app_name }}</a>
   <h1>Host a service</h1>
   <p class="sub">Send the speaker's audio from this device. Listeners open janetlee.me/passage.</p>
 
@@ -86,11 +114,12 @@
 
   <div class="card">
     <h2>Links to share</h2>
+    <p class="small" style="margin:-4px 0 12px">Tap one to copy it.</p>
     <ul class="links">
-      <li><span>Listeners</span><code>janetlee.me/passage</code></li>
-      {% for name, code in direct %}<li><span>{{ name }}</span><code>janetlee.me/passage/{{ code }}</code></li>{% endfor %}
-      <li><span>OBS captions</span><code class="u" data-p="/display/active"></code></li>
-      <li><span>Control page</span><code class="u" data-p="/"></code></li>
+      <li><button type="button"><span class="n">Every language</span><code>janetlee.me/passage</code></button></li>
+      {% for name, code in direct %}<li><button type="button"><span class="n">{{ name }}</span><code>janetlee.me/passage/{{ code }}</code></button></li>{% endfor %}
+      <li><button type="button"><span class="n">OBS captions</span><code class="u" data-p="/display/active"></code></button></li>
+      <li><button type="button"><span class="n">Control page</span><code class="u" data-p="/"></code></button></li>
     </ul>
   </div>
 {% endif %}
@@ -99,6 +128,11 @@
 {% if authed %}
 <script>
 document.querySelectorAll("code.u").forEach((c) => { c.textContent = location.origin + c.dataset.p; });
+document.querySelectorAll("ul.links button").forEach((b) => b.addEventListener("click", async () => {
+  const text = b.querySelector("code").textContent;
+  try { await navigator.clipboard.writeText(text.startsWith("http") ? text : "https://" + text); } catch (e) { return; }
+  b.classList.add("copied"); setTimeout(() => b.classList.remove("copied"), 1600);
+}));
 
 const RATE = 16000, SEND_MS = 250;
 const $ = (id) => document.getElementById(id);

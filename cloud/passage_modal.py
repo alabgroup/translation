@@ -308,25 +308,50 @@ STAGES = [
 ]
 
 _STYLE = """<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<style>:root{color-scheme:light dark;--bg:#f7f6f3;--card:#fff;--line:#e5e2dc;--fg:#16181c;--fg2:#4f555e}
-@media (prefers-color-scheme:dark){:root{--bg:#15171b;--card:#1d2026;--line:#2e323a;--fg:#f3f4f6;--fg2:#b6bcc6}}
-body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-.w{max-width:520px;margin:0 auto;padding:40px 20px}.c{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
-h1{font-size:28px;margin:0 0 8px}p{color:var(--fg2)}input{font:inherit;width:100%;padding:14px;border-radius:12px;border:1px solid var(--line);
-background:var(--bg);color:var(--fg);font-size:20px;letter-spacing:.2em;margin:4px 0 12px;box-sizing:border-box}
-button{font:inherit;width:100%;padding:16px;border-radius:14px;border:0;background:var(--fg);color:var(--bg);font-weight:650;font-size:18px;cursor:pointer}
-.e{color:#C0392B}a{color:inherit}</style>"""
+<link rel="icon" type="image/svg+xml" href="https://janetlee.me/passage/favicon.svg">
+<style>
+/* The same tokens as janetlee.me/passage. */
+:root{color-scheme:light;--bg:#f7f6f3;--card:#fff;--card2:#f0eee9;--line:#e5e2dc;--fg:#16181c;--fg2:#4f555e;--fg3:#6f747d;
+  --ok:#3E9C7D;--bad:#B83A2E;--shadow:0 1px 2px rgba(22,24,28,.04),0 8px 24px rgba(22,24,28,.06)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#15171b;--card:#1d2026;--card2:#272b33;--line:#2e323a;
+  --fg:#f3f4f6;--fg2:#b6bcc6;--fg3:#8a909b;--ok:#5FB79A;--bad:#E06C5F;--shadow:0 1px 2px rgba(0,0,0,.2)}}
+*{box-sizing:border-box}
+body::before{content:"";position:fixed;inset:0 0 auto 0;height:3px;z-index:10;pointer-events:none;
+  background:linear-gradient(90deg,#5FB79A 0%,#5FB79A 58%,#E8B85A 80%,#E86A5A 100%)}
+body{margin:0;min-height:100dvh;color:var(--fg);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  background:radial-gradient(40rem 22rem at 10% -6rem,rgba(95,183,154,.14),transparent 70%),
+             radial-gradient(36rem 20rem at 95% -6rem,rgba(232,135,90,.11),transparent 70%),var(--bg)}
+.w{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 22px) 20px 48px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:18px;color:var(--fg);text-decoration:none;margin-bottom:40px}
+.mark{width:28px;height:28px;border-radius:8px;flex:none;
+  background:linear-gradient(90deg,#5FB79A 0%,#5FB79A 58%,#E8B85A 80%,#E86A5A 100%)}
+.c{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:var(--shadow)}
+h1{font-size:clamp(30px,8vw,38px);line-height:1.1;letter-spacing:-.025em;margin:0 0 10px;font-weight:750}
+p{color:var(--fg2);margin:0 0 20px}
+label{display:block;font-weight:600;font-size:15px;margin-bottom:8px}
+input{font:inherit;width:100%;padding:14px 16px;border-radius:12px;border:1px solid var(--line);
+  background:var(--card2);color:var(--fg);font-size:22px;letter-spacing:.3em;margin:0 0 14px}
+input:focus{outline:2px solid var(--ok);outline-offset:1px}
+button{font:inherit;width:100%;padding:16px;border-radius:14px;border:0;background:var(--fg);color:var(--bg);
+  font-weight:650;font-size:18px;cursor:pointer;transition:transform .12s ease}
+button:active{transform:scale(.985)}
+.e{color:var(--bad);font-size:15px;margin:-6px 0 14px}a{color:inherit}
+.foot{font-size:15px;color:var(--fg3);margin-top:22px}
+</style>"""
+
+_BRAND = f'<a class="brand" href="{SITE}"><span class="mark" aria-hidden="true"></span>Passage</a>'
 
 
 def _start_page(wrong=False, logged_in=False):
     error = '<p class="e">That PIN didn\'t match. Try again.</p>' if wrong else ""
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Start</title>{_STYLE}</head>
-<body><div class="w"><h1>Start Passage</h1>
-<p>This wakes the translation server. It's ready in a minute or two, then you send the audio from this page.</p>
-<form class="c" method="post" action="/start"><label>Host PIN</label>
-<input type="password" name="pin" inputmode="numeric" autocomplete="current-password" autofocus required>{error}
-<button type="submit">Start the service</button></form>
-<p>Listeners open <a href="{SITE}">janetlee.me/passage</a>.</p></div></body></html>"""
+<body><div class="w">{_BRAND}<h1>Start the service</h1>
+<p>Wakes the translation server. It's ready in about a minute, then you send the audio from the next page.</p>
+<form class="c" method="post" action="/start"><label for="pin">Host PIN</label>
+<input id="pin" type="password" name="pin" inputmode="numeric" autocomplete="current-password" autofocus required>{error}
+<button type="submit">Start</button></form>
+<p class="foot">Listeners open <a href="{SITE}">janetlee.me/passage</a>.</p></div></body></html>"""
 
 
 def _warming_page():
@@ -334,28 +359,27 @@ def _warming_page():
                     for i, (name, _) in enumerate(STAGES))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Starting</title>{_STYLE}
 <style>
-.mark{{width:44px;height:44px;border-radius:13px;margin-bottom:18px;
-  background:linear-gradient(90deg,#5FB79A 0%,#5FB79A 58%,#E8B85A 80%,#E86A5A 100%);
-  animation:breathe 2.4s ease-in-out infinite}}
+.brand .mark{{animation:breathe 2.4s ease-in-out infinite}}
 @keyframes breathe{{50%{{transform:scale(.9);opacity:.75}}}}
 .bar{{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0 4px}}
+.bar{{container-type:inline-size}}
 .bar i{{display:block;height:100%;width:3%;border-radius:6px;transition:width .8s ease;
-  background:linear-gradient(90deg,#5FB79A,#E8B85A)}}
+  background:linear-gradient(90deg,#5FB79A 0%,#5FB79A 58%,#E8B85A 80%,#E86A5A 100%);background-size:100cqw 100%}}
 .meta{{display:flex;justify-content:space-between;color:var(--fg2);font-size:14px;margin-bottom:18px}}
 ol{{list-style:none;margin:0;padding:0;display:grid;gap:12px}}
 li{{display:flex;align-items:center;gap:12px;color:var(--fg2)}}
 .ic{{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid var(--line);box-sizing:border-box;position:relative}}
 li.now{{color:var(--fg);font-weight:600}}
-li.now .ic{{border-color:#5FB79A;border-right-color:transparent;animation:spin .8s linear infinite}}
+li.now .ic{{border-color:var(--ok);border-right-color:transparent;animation:spin .8s linear infinite}}
 li.done{{color:var(--fg)}}
-li.done .ic{{background:#5FB79A;border-color:#5FB79A}}
+li.done .ic{{background:var(--ok);border-color:var(--ok)}}
 li.done .ic::after{{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;
   border-width:0 2px 2px 0;transform:rotate(45deg)}}
 @keyframes spin{{to{{transform:rotate(360deg)}}}}
-.tip{{font-size:15px;margin-top:18px}}
+.tip{{font-size:15px;margin-top:22px;color:var(--fg3)}}
 @media (prefers-reduced-motion:reduce){{.mark,li.now .ic{{animation:none}}}}
 </style></head>
-<body><div class="w"><div class="mark" aria-hidden="true"></div>
+<body><div class="w">{_BRAND}
 <h1>Starting Passage</h1><p id="lead">Waking the translation server. This usually takes a minute or two.</p>
 <div class="c"><div class="bar"><i id="bar"></i></div>
 <div class="meta"><span id="step">Starting a GPU machine</span><span id="t">0:00</span></div>
@@ -392,5 +416,5 @@ setInterval(paint, 500); paint(); poll();
 
 def _offline_page():
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage</title>{_STYLE}</head>
-<body><div class="w"><h1>Not live right now</h1><p>Passage is on during services and classes.
+<body><div class="w">{_BRAND}<h1>Not live right now</h1><p>Passage is on during services and classes.
 Open <a href="{SITE}">janetlee.me/passage</a> when it starts; it connects by itself.</p></div></body></html>"""

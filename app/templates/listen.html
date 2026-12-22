@@ -3,29 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c0d10">
+<script>
+  // Follow the device, or the choice made on janetlee.me/passage (same key).
+  (() => {
+    const saved = localStorage.getItem("passage-theme");
+    const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
 <title>{{ app_name }}{% if language %} · {{ language }}{% endif %}</title>
 <link rel="icon" type="image/svg+xml" href="{{ static_base }}/favicon.svg">
 <link rel="stylesheet" href="{{ static_base }}/fonts/lora.css">
 <style>
-  :root {
-    color-scheme: dark;
-    --canvas: #0c0d10;
-    --surface: #16181c;
-    --surface-2: #1e2126;
-    --label: #f2f3f5;
-    --label-2: #a3a9b5;
-    --label-3: #6b7280;
+  /* The same tokens as janetlee.me/passage, so every Passage screen is one product. */
+  :root, [data-theme="light"] {
+    color-scheme: light;
+    --canvas: #f7f6f3; --surface: #ffffff; --surface-2: #f0eee9; --line: #e5e2dc;
+    --label: #16181c; --label-2: #4f555e; --label-3: #6f747d;
     --accent: {{ colors.get(language, '#8E9AAF') if language else '#8E9AAF' }};
+    /* Accent strong enough to read as text on a light page (WCAG AA). */
+    --accent-ink: color-mix(in oklab, var(--accent) 62%, #000);
+    --glow: color-mix(in oklab, var(--accent) 16%, transparent);
   }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #15171b; --surface: #1d2026; --surface-2: #272b33; --line: #2e323a;
+    --label: #f3f4f6; --label-2: #b6bcc6; --label-3: #8a909b;
+    --accent-ink: var(--accent);
+    --glow: color-mix(in oklab, var(--accent) 22%, transparent);
+  }
+  /* Brand signature: the logo's gradient as a hairline along the top. */
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 10;
+                 background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); pointer-events: none; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
   body {
     margin: 0;
     min-height: 100dvh;
     background:
-      radial-gradient(120% 50% at 50% -10%,
-        color-mix(in oklab, var(--accent) 24%, transparent) 0%, transparent 65%),
+      radial-gradient(120% 50% at 50% -10%, var(--glow) 0%, transparent 65%),
       var(--canvas);
     color: var(--label);
     font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -36,10 +52,13 @@
   }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .brand { font-weight: 600; letter-spacing: -0.01em; }
-  .brand { color: var(--label); text-decoration: none; }
+  .brand { color: var(--label); text-decoration: none; display: inline-flex; align-items: center; gap: 9px; font-weight: 650; }
+  .brand .mark { width: 24px; height: 24px; border-radius: 7px; flex: none;
+    background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); }
   .switch select {
     appearance: none; -webkit-appearance: none; cursor: pointer;
-    font: inherit; font-weight: 600; color: var(--accent);
+    font: inherit; font-weight: 600; color: var(--accent-ink);
+    border: 1px solid var(--line) !important;
     background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23a3a9b5' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
     border: 0; border-radius: 999px; padding: 7px 32px 7px 14px;
   }
@@ -61,7 +80,7 @@
   #start {
     appearance: none; border: 0; cursor: pointer;
     width: 100%; padding: 22px; border-radius: 18px;
-    background: var(--accent); color: #0c0d10;
+    background: var(--accent); color: #111317;
     font: inherit; font-size: 20px; font-weight: 700;
     transition: transform 120ms ease, opacity 200ms ease;
   }
@@ -94,11 +113,11 @@
     position: absolute; top: -52px; left: 50%; transform: translateX(-50%);
     appearance: none; border: 0; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600;
     padding: 9px 16px; border-radius: 999px; background: var(--surface-2); color: var(--label);
-    box-shadow: 0 6px 18px rgba(0,0,0,.35);
+    box-shadow: 0 6px 18px rgba(0,0,0,.18); border: 1px solid var(--line) !important;
   }
   .status { display: flex; align-items: center; gap: 10px; color: var(--label-2); font-size: 14px; }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--label-3); flex: none; }
-  .live .pulse { background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+  .live .pulse { background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { .live .pulse { animation: none; } }
 
@@ -108,7 +127,7 @@
 </head>
 <body{% if language %} class="listening-page"{% endif %}>
 <header>
-  <a class="brand" href="{{ home_url }}">{% if language == "Arabic" %}→{% else %}←{% endif %} {{ app_name }}</a>
+  <a class="brand" href="{{ home_url }}" aria-label="{{ app_name }}: all languages"><span class="mark" aria-hidden="true"></span>{{ app_name }}</a>
   {% if language %}
   <label class="switch"><span class="sr">Language</span>
     <select id="switch" aria-label="Language">
