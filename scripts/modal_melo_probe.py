@@ -12,9 +12,10 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 # The same recipe the engine image uses (cloud/passage_modal.py).
 MELO_SETUP = [
     "python -m venv /opt/melo",
-    "/opt/melo/bin/pip install -q --upgrade pip wheel setuptools",
+    # librosa 0.9 (pinned by MeloTTS) imports pkg_resources, gone from setuptools 81.
+    "/opt/melo/bin/pip install -q --upgrade pip wheel 'setuptools<81'",
     "/opt/melo/bin/pip install -q 'numpy<2' torch torchaudio",
-    "/opt/melo/bin/pip install -q git+https://github.com/myshell-ai/MeloTTS.git",
+    "/opt/melo/bin/pip install -q git+https://github.com/myshell-ai/MeloTTS.git 'setuptools<81'",
     "/opt/melo/bin/python -m unidic download",
 ]
 
