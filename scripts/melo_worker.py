@@ -19,6 +19,9 @@ def main():
     language = sys.argv[1] if len(sys.argv) > 1 else "KR"
     # Melo and its libraries print freely; keep stdout for the protocol only.
     reply = os.fdopen(os.dup(sys.stdout.fileno()), "w", buffering=1)
+    # Point file descriptor 1 itself at stderr too, so anything a library or
+    # a subprocess it starts prints can never mix into the replies.
+    os.dup2(sys.stderr.fileno(), 1)
     sys.stdout = sys.stderr
 
     from melo.api import TTS

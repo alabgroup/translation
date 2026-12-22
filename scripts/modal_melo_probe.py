@@ -17,6 +17,8 @@ MELO_SETUP = [
     # Newer torch dropped torch.jit.script, which MeloTTS uses; 2.5.1 matches CUDA 12.4.
     "/opt/melo/bin/pip install -q 'numpy<2' torch==2.5.1 torchaudio==2.5.1",
     "/opt/melo/bin/pip install -q git+https://github.com/myshell-ai/MeloTTS.git 'setuptools<81' torch==2.5.1 torchaudio==2.5.1",
+    # g2pkk installs this on first use otherwise, at run time.
+    "/opt/melo/bin/pip install -q python-mecab-ko",
     "/opt/melo/bin/python -m unidic download",
 ]
 
@@ -42,6 +44,8 @@ def probe():
     worker = subprocess.Popen(["/opt/melo/bin/python", "/opt/melo_worker.py", "KR"],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errlog, text=True)
     first = worker.stdout.readline()
+    while first and not first.lstrip().startswith("{"):     # skip stray lines
+        first = worker.stdout.readline()
     load = time.time() - began
     print(f"worker said {first.strip()!r} after {load:.1f}s", flush=True)
     if "ready" not in first:
@@ -54,7 +58,10 @@ def probe():
         t = time.time()
         worker.stdin.write(json.dumps({"text": text, "out": f"/tmp/k{i}.wav"}) + "\n")
         worker.stdin.flush()
-        answer = json.loads(worker.stdout.readline())
+        line = worker.stdout.readline()
+        while line and not line.lstrip().startswith("{"):
+            line = worker.stdout.readline()
+        answer = json.loads(line)
         answer["synth_seconds"] = round(time.time() - t, 2)
         answer["text"] = text
         print(answer, flush=True)
