@@ -22,9 +22,10 @@ CLOUD = "https://janetcl--passage-front.us-east.modal.run"
 
 def build(site_dir):
     site_dir = Path(site_dir)
-    offered = list(config.TARGET_LANGS)
+    codes = {**config.TARGET_LANGS, **{n: d[2] for n, d in config.DERIVED_LANGS.items()}}
+    offered = list(codes)
     voiced = [name for name in offered if name in config.KOKORO_VOICES]
-    link_for = {name: f"/passage/{config.TARGET_LANGS[name]}/" for name in offered}
+    link_for = {name: f"/passage/{codes[name]}/" for name in offered}
     static = site_dir / "static"
     shutil.copytree(Path(server.app.root_path) / "static", static, dirs_exist_ok=True)
     with server.app.test_request_context():
@@ -32,7 +33,7 @@ def build(site_dir):
             html = server.render_listen_page(name, offered, voiced, api_base=CLOUD,
                                              static_base="/passage/static", home_url="/passage/",
                                              link_for=link_for)
-            out = site_dir / config.TARGET_LANGS[name] / "index.html"
+            out = site_dir / codes[name] / "index.html"
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(html, encoding="utf-8")
             print("wrote", out)

@@ -61,7 +61,8 @@ engine_image = (
     modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.11")
     .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl")
     .pip_install("numpy<2", "faster-whisper", "argostranslate", "kokoro", "soundfile",
-                 "misaki[zh]", "flask", "waitress", "sounddevice", "huggingface_hub")
+                 "misaki[zh]", "flask", "waitress", "sounddevice", "huggingface_hub",
+                 "opencc-python-reimplemented")
     .env({"HF_HUB_DISABLE_XET": "1"})
     .add_local_file(REPO / "scripts" / "modal_gpu_test.py", "/tmp/build/modal_gpu_test.py", copy=True)
     .run_function(_prepare_models)

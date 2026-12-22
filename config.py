@@ -106,6 +106,15 @@ TARGET_LANGS = {
     "French": "fr",
     "Korean": "ko",
     "Arabic": "ar",
+    "Hindi": "hi",
+}
+
+# Languages made from another language's translation rather than translated
+# separately: name -> (made from, OpenCC conversion, page code).
+# Traditional Chinese uses Taiwan wording (s2twp); "s2hk" would suit Hong Kong.
+# It plays the Chinese (Mandarin) voice, since the words spoken are the same.
+DERIVED_LANGS = {
+    "Traditional Chinese": ("Chinese", "s2twp", "zh-tw"),
 }
 # Portuguese is installed and configured below; add "Portuguese": "pt" back
 # here to bring it on screen again.
@@ -176,6 +185,8 @@ LANGUAGE_COLORS = {
     "French":     "#5B8FD9",   # Riviera Blue
     "Korean":     "#D9647A",   # Camellia
     "Arabic":     "#C9A24A",   # Saffron
+    "Hindi":      "#D98A3F",   # Marigold
+    "Traditional Chinese": "#3FA68F",   # Jade
 }
 LANGUAGE_COLOR_FALLBACK = "#8E9AAF"
 
@@ -232,6 +243,7 @@ KOKORO_VOICES = {
     "Chinese": ("z", "zm_yunjian"),    # male, Mandarin
     "Portuguese": ("p", "pm_alex"),    # male, Brazilian
     "French": ("f", "ff_siwis"),       # female: Kokoro's only French voice
+    "Hindi": ("h", "hm_omega"),        # male
     # Korean and Arabic: Kokoro has no voice yet, so they are text only
     # (captions and the listener transcript).
 }
@@ -297,6 +309,22 @@ LISTEN_STRINGS.update({
                    hint="النص فقط، بدون صوت.",
                    earlier="مرّر لأعلى لقراءة ما قيل سابقًا.", back="العودة إلى البث المباشر", offline="لم يبدأ البث بعد. اترك هذه الصفحة مفتوحة وستتصل تلقائيًا.",
                    textonly="نص فقط"),
+    "Hindi": dict(name="हिन्दी", start="सुनना शुरू करें", tap="शुरू करने के लिए नीचे टैप करें।",
+                  listening="सुन रहे हैं…", waiting="सुन रहे हैं — वक्ता की प्रतीक्षा",
+                  live="लाइव", behind="वक्ता से {s} सेकंड पीछे",
+                  resume="जारी रखने के लिए टैप करें", reconnecting="फिर से जुड़ रहे हैं…",
+                  hint="अगर आप वहीं मौजूद हैं, तो ईयरफ़ोन लगाएँ।",
+                  earlier="पहले कही गई बातें पढ़ने के लिए ऊपर स्क्रॉल करें।", back="लाइव पर लौटें",
+                  offline="अभी लाइव नहीं है। यह पेज खुला रखें: यह अपने आप जुड़ जाएगा।",
+                  textonly="केवल टेक्स्ट"),
+    "Traditional Chinese": dict(name="繁體中文", start="開始收聽", tap="點擊下方開始。",
+                  listening="正在收聽…", waiting="正在收聽 — 等待講者",
+                  live="直播中", behind="比講者慢 {s} 秒",
+                  resume="點擊繼續", reconnecting="正在重新連線…",
+                  hint="如果你在現場，請戴耳機。",
+                  earlier="向上滑動可查看之前的內容。", back="回到直播",
+                  offline="現在還沒有開始直播。保持此頁面開啟，開始後會自動連線。",
+                  textonly="僅文字"),
 })
 for _strings in LISTEN_STRINGS.values():
     _strings.setdefault("textonly", "Text only")

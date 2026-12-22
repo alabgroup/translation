@@ -35,7 +35,7 @@ _history_seq = 0
 
 def languages():
     """Every language the overlay can show, source included."""
-    return ["Source", *config.TARGET_LANGS]
+    return ["Source", *config.TARGET_LANGS, *config.DERIVED_LANGS]
 
 
 def active_language():
@@ -51,7 +51,7 @@ def resolve_language(name):
     """
     if not name:
         return None
-    wanted = str(name).strip().lower()
+    wanted = str(name).strip().lower().replace("-", " ")
     return next((n for n in languages() if n.lower() == wanted), None)
 
 

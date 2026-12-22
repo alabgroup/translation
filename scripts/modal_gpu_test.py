@@ -31,7 +31,8 @@ image = (
     modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.11")
     .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl")
     .pip_install("numpy<2", "faster-whisper", "argostranslate", "kokoro", "soundfile",
-                 "misaki[zh]", "flask", "waitress", "sounddevice")
+                 "misaki[zh]", "flask", "waitress", "sounddevice",
+                 "opencc-python-reimplemented")
     .env({"HF_HUB_DISABLE_XET": "1", "ARGOS_DEVICE_TYPE": "cuda"})
 )
 
@@ -56,7 +57,7 @@ def _prepare_argos():
     from stanza.pipeline.core import DownloadMethod
 
     pkg.update_package_index()
-    for code in ("es", "zh", "pt", "fr", "ko", "ar"):
+    for code in ("es", "zh", "pt", "fr", "ko", "ar", "hi"):
         if code not in {l.code for l in get_installed_languages()}:
             match = next(p for p in pkg.get_available_packages()
                          if p.from_code == "en" and p.to_code == code)
@@ -211,7 +212,7 @@ def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
     summary = {"gpu": GPU, "whisper_model": model, "lines": len(records),
                "subtitle_delay_median": round(statistics.median(delays), 1) if delays else None,
                "subtitle_delay_max": round(max(delays), 1) if delays else None}
-    voiced = ("Spanish", "Chinese", "Portuguese", "French")
+    voiced = ("Spanish", "Chinese", "Portuguese", "French", "Hindi")
     for language in voiced:
         mine = [s for s in speech if s["language"] == language]
         spoken = [s["lag"] for s in mine if not s["skipped"]]
@@ -224,7 +225,7 @@ def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
     passed = all(summary[l]["skipped_pct"] < 5 and (summary[l]["voice_lag_median"] or 99) <= 6
                  for l in voiced)
     # Text-only languages: every line should carry a translation.
-    for language in ("Korean", "Arabic"):
+    for language in ("Korean", "Arabic", "Traditional Chinese"):
         summary[language] = {"translated_lines": sum(1 for r in records if r["translations"].get(language))}
     summary["pass"] = passed
 

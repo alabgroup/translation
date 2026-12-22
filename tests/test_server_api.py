@@ -12,7 +12,7 @@ import config
 from app import audio, server
 
 
-EXPECTED_LANGUAGES = ["Source", *config.TARGET_LANGS]
+EXPECTED_LANGUAGES = ["Source", *config.TARGET_LANGS, *config.DERIVED_LANGS]
 
 
 @pytest.fixture(autouse=True)

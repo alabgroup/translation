@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ {'Spanish':'es','Chinese':'zh-Hans','Portuguese':'pt','French':'fr','Korean':'ko','Arabic':'ar'}.get(language, 'en') }}"{% if language == 'Arabic' %} dir="rtl"{% endif %}>
+<html lang="{{ {'Spanish':'es','Chinese':'zh-Hans','Traditional Chinese':'zh-Hant','Portuguese':'pt','French':'fr','Korean':'ko','Arabic':'ar','Hindi':'hi'}.get(language, 'en') }}"{% if language == 'Arabic' %} dir="rtl"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -150,7 +150,7 @@ document.getElementById("switch").addEventListener("change", (e) => {
 const HAS_VOICE = {{ has_voice | tojson }};
 const T = {{ t | tojson }};
 const API = {{ api_base | tojson }};   // "" when served by the engine itself
-const api = `${API}/api/speech/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
+const api = `${API}/api/speech/{{ voice_slug }}`;
 const player = new Audio();
 player.preload = "auto";
 const linesEl = document.getElementById("lines");
@@ -226,7 +226,7 @@ if (startBtn) startBtn.addEventListener("click", async () => {
 });
 
 // --- Transcript: everything said so far, readable with or without audio ---
-const transcriptApi = `${API}/api/transcript/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
+const transcriptApi = `${API}/api/transcript/{{ language | lower | replace(" ", "-") }}`;
 let lastSeq = 0;
 let followLive = true;          // false once the listener scrolls up to read back
 
