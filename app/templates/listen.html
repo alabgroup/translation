@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c0d10">
 <title>{{ app_name }}{% if language %} · {{ language }}{% endif %}</title>
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/fonts/lora.css">
+<link rel="icon" type="image/svg+xml" href="{{ static_base }}/favicon.svg">
+<link rel="stylesheet" href="{{ static_base }}/fonts/lora.css">
 <style>
   :root {
     color-scheme: dark;
@@ -108,11 +108,11 @@
 </head>
 <body{% if language %} class="listening-page"{% endif %}>
 <header>
-  <a class="brand" href="https://janetlee.me/passage/">{% if language == "Arabic" %}→{% else %}←{% endif %} {{ app_name }}</a>
+  <a class="brand" href="{{ home_url }}">{% if language == "Arabic" %}→{% else %}←{% endif %} {{ app_name }}</a>
   {% if language %}
   <label class="switch"><span class="sr">Language</span>
     <select id="switch" aria-label="Language">
-      {% for name in languages %}<option value="{{ name | lower }}"{% if name == language %} selected{% endif %}>{{ names[name] }}{% if name not in voiced %} · {{ t.textonly }}{% endif %}</option>{% endfor %}
+      {% for name in languages %}<option value="{{ link_for[name] }}"{% if name == language %} selected{% endif %}>{{ names[name] }}{% if name not in voiced %} · {{ t.textonly }}{% endif %}</option>{% endfor %}
     </select>
   </label>
   {% endif %}
@@ -145,11 +145,12 @@
 const LANGUAGE = {{ language | tojson }};
 // Switch language straight away.
 document.getElementById("switch").addEventListener("change", (e) => {
-  location.href = `/listen/${e.target.value}`;
+  location.href = e.target.value;
 });
 const HAS_VOICE = {{ has_voice | tojson }};
 const T = {{ t | tojson }};
-const api = `/api/speech/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
+const API = {{ api_base | tojson }};   // "" when served by the engine itself
+const api = `${API}/api/speech/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
 const player = new Audio();
 player.preload = "auto";
 const linesEl = document.getElementById("lines");
@@ -181,6 +182,7 @@ async function poll() {
   try {
     const res = await fetch(`${api}?after=${after}`, { cache: "no-store" });
     const body = await res.json();
+    if (body.live === false && body.latest == null) { setStatus(T.offline, false); return; }
     if (body.now != null) { serverNow = body.now; serverNowAt = performance.now(); }
     if (!started) { after = body.latest; return; }      // join live, not from history
     for (const clip of body.clips) {
@@ -224,7 +226,7 @@ if (startBtn) startBtn.addEventListener("click", async () => {
 });
 
 // --- Transcript: everything said so far, readable with or without audio ---
-const transcriptApi = `/api/transcript/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
+const transcriptApi = `${API}/api/transcript/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
 let lastSeq = 0;
 let followLive = true;          // false once the listener scrolls up to read back
 
@@ -251,6 +253,12 @@ async function pollTranscript() {
   try {
     const res = await fetch(`${transcriptApi}?after=${lastSeq}`, { cache: "no-store" });
     const body = await res.json();
+    if (body.live === false && !body.lines) {           // no service running right now
+      const empty = document.getElementById("empty");
+      if (empty) empty.textContent = T.offline;
+      return;
+    }
+    if (document.getElementById("empty")?.textContent === T.offline) document.getElementById("empty").textContent = T.waiting;
     if (body.latest < lastSeq) { linesEl.replaceChildren(); lastSeq = 0; return; }   // server restarted
     if (!body.lines.length) return;
     document.getElementById("empty")?.remove();

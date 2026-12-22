@@ -100,7 +100,7 @@ def host():
         wrong = True
     return render_template("host.html", authed=is_host(), wrong=wrong,
                            app_name=config.APP_NAME,
-                           listen=[(name, name.lower()) for name in speech.languages()],
+                           direct=list(config.TARGET_LANGS.items()),
                            browser_selected=audio.input_state()["device"] == audio.BROWSER)
 
 
@@ -327,11 +327,21 @@ def listen(language=None):
     match = transcript.resolve_language(language) if language else None
     if language and match not in offered:
         abort(404, f"No language {language!r}. Offered: {', '.join(offered)}")
+    return render_listen_page(match, offered, voiced)
+
+
+def render_listen_page(language, offered, voiced, api_base="", static_base="/static",
+                       home_url="https://janetlee.me/passage/", link_for=None):
+    """The listener page. Also rendered ahead of time, with api_base pointing at
+    the cloud, as the static pages on janetlee.me (scripts/build_listener_pages.py)."""
     def words(name):
         return {**config.LISTEN_STRINGS_DEFAULT, **config.LISTEN_STRINGS.get(name, {})}
-    return render_template("listen.html", language=match, languages=offered, voiced=voiced,
-                           has_voice=match in voiced, app_name=config.APP_NAME, colors=_colors(),
-                           t=words(match), names={n: words(n)["name"] or n for n in offered})
+    link_for = link_for or {n: f"/listen/{n.lower()}" for n in offered}
+    return render_template("listen.html", language=language, languages=offered, voiced=voiced,
+                           has_voice=language in voiced, app_name=config.APP_NAME, colors=_colors(),
+                           t=words(language), names={n: words(n)["name"] or n for n in offered},
+                           api_base=api_base, static_base=static_base, home_url=home_url,
+                           link_for=link_for)
 
 
 @app.route("/api/transcript")

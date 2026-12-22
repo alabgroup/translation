@@ -88,7 +88,7 @@
     <h2>Links to share</h2>
     <ul class="links">
       <li><span>Listeners</span><code>janetlee.me/passage</code></li>
-      {% for name, slug in listen %}<li><span>{{ name }} voice</span><code class="u" data-p="/listen/{{ slug }}"></code></li>{% endfor %}
+      {% for name, code in direct %}<li><span>{{ name }}</span><code>janetlee.me/passage/{{ code }}</code></li>{% endfor %}
       <li><span>OBS captions</span><code class="u" data-p="/display/active"></code></li>
       <li><span>Control page</span><code class="u" data-p="/"></code></li>
     </ul>

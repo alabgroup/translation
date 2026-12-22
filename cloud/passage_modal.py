@@ -287,6 +287,9 @@ def front():
         )
         headers = {k: v for k, v in upstream.headers.items()
                    if k.lower() in ("content-type", "cache-control", "set-cookie", "location")}
+        if request.method == "GET" and path.startswith(("api/transcript", "api/speech/")):
+            # The listener pages live on janetlee.me and read these from there.
+            headers["Access-Control-Allow-Origin"] = "*"
         return Response(upstream.content, status_code=upstream.status_code, headers=headers)
 
     return web
