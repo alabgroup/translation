@@ -210,6 +210,8 @@ def front():
         if not hmac.compare_digest(str(form.get("pin", "")).strip(), pin):
             await asyncio.sleep(1)               # slow down guessing
             return RedirectResponse("/host?wrong=1", status_code=303)
+        if not (await current(fresh=True))["running"]:
+            await state.put.aio("engine_log", [])     # progress starts from scratch
         await state.put.aio("running_until", time.time() + START_GRACE_SECONDS)
         await current(fresh=True)
         response = RedirectResponse("/host", status_code=303)
@@ -222,12 +224,19 @@ def front():
         """Whether the GPU has finished loading. The start page polls this."""
         if not (await current())["running"]:
             return JSONResponse({"ready": False, "running": False})
+        lines = await state.get.aio("engine_log") or []
+        stage = 0
+        for i, (_, marker) in enumerate(STAGES):
+            if marker and any(marker in line for line in lines):
+                stage = i + 1
         try:
             r = await client.get("/api/status", timeout=httpx.Timeout(8, connect=8))
-            return JSONResponse({"ready": r.status_code == 200 and r.json().get("ready", False),
-                                 "running": True})
-        except httpx.HTTPError:
-            return JSONResponse({"ready": False, "running": True})
+            ready = r.status_code == 200 and r.json().get("ready", False)
+        except (httpx.HTTPError, ValueError):
+            ready = False
+        return JSONResponse({"ready": ready, "running": True,
+                             "stage": len(STAGES) if ready else min(stage, len(STAGES) - 1),
+                             "stages": [name for name, _ in STAGES]})
 
     @web.get("/debug")
     async def debug(request: Request):
@@ -283,6 +292,17 @@ def front():
     return web
 
 
+# What the host sees while the GPU wakes, and the engine output that marks
+# each step as done (matched against the engine's own start-up lines).
+STAGES = [
+    ("Starting a GPU machine", "container started"),
+    ("Starting Passage", "Control page:"),
+    ("Loading translation", "[argos] ready"),
+    ("Loading speech recognition", "[whisper] ready"),
+    ("Loading voices", "Spoken:"),
+    ("Connecting the audio", "capturing from Browser"),
+]
+
 _STYLE = """<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <style>:root{color-scheme:light dark;--bg:#f7f6f3;--card:#fff;--line:#e5e2dc;--fg:#16181c;--fg2:#4f555e}
 @media (prefers-color-scheme:dark){:root{--bg:#15171b;--card:#1d2026;--line:#2e323a;--fg:#f3f4f6;--fg2:#b6bcc6}}
@@ -306,12 +326,64 @@ def _start_page(wrong=False, logged_in=False):
 
 
 def _warming_page():
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Starting</title>{_STYLE}</head>
-<body><div class="w"><h1>Starting…</h1><div class="c"><p id="s">Waking the translation server. This takes a minute or two.</p></div>
-<script>const t0=Date.now();async function poll(){{try{{const r=await(await fetch('/ready',{{cache:'no-store'}})).json();
-if(r.ready)return location.replace('/host?waiting=0');if(!r.running)return location.replace('/host');}}catch(e){{}}
-document.getElementById('s').textContent='Waking the translation server ('+Math.round((Date.now()-t0)/1000)+' s). This takes a minute or two.';
-setTimeout(poll,3000);}}poll();</script></div></body></html>"""
+    steps = "".join(f'<li data-i="{i}"><span class="ic"></span><span>{name}</span></li>'
+                    for i, (name, _) in enumerate(STAGES))
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Starting</title>{_STYLE}
+<style>
+.mark{{width:44px;height:44px;border-radius:13px;margin-bottom:18px;
+  background:linear-gradient(90deg,#5FB79A 0%,#5FB79A 58%,#E8B85A 80%,#E86A5A 100%);
+  animation:breathe 2.4s ease-in-out infinite}}
+@keyframes breathe{{50%{{transform:scale(.9);opacity:.75}}}}
+.bar{{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0 4px}}
+.bar i{{display:block;height:100%;width:3%;border-radius:6px;transition:width .8s ease;
+  background:linear-gradient(90deg,#5FB79A,#E8B85A)}}
+.meta{{display:flex;justify-content:space-between;color:var(--fg2);font-size:14px;margin-bottom:18px}}
+ol{{list-style:none;margin:0;padding:0;display:grid;gap:12px}}
+li{{display:flex;align-items:center;gap:12px;color:var(--fg2)}}
+.ic{{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid var(--line);box-sizing:border-box;position:relative}}
+li.now{{color:var(--fg);font-weight:600}}
+li.now .ic{{border-color:#5FB79A;border-right-color:transparent;animation:spin .8s linear infinite}}
+li.done{{color:var(--fg)}}
+li.done .ic{{background:#5FB79A;border-color:#5FB79A}}
+li.done .ic::after{{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;
+  border-width:0 2px 2px 0;transform:rotate(45deg)}}
+@keyframes spin{{to{{transform:rotate(360deg)}}}}
+.tip{{font-size:15px;margin-top:18px}}
+@media (prefers-reduced-motion:reduce){{.mark,li.now .ic{{animation:none}}}}
+</style></head>
+<body><div class="w"><div class="mark" aria-hidden="true"></div>
+<h1>Starting Passage</h1><p id="lead">Waking the translation server. This usually takes a minute or two.</p>
+<div class="c"><div class="bar"><i id="bar"></i></div>
+<div class="meta"><span id="step">Starting a GPU machine</span><span id="t">0:00</span></div>
+<ol id="steps">{steps}</ol></div>
+<p class="tip">Meanwhile, open <b>janetlee.me/passage</b> on your phone to check it as a listener.</p>
+<script>
+const t0 = Date.now(), items = [...document.querySelectorAll('#steps li')], n = items.length;
+let stage = 0;
+function paint(){{
+  items.forEach((li, i) => li.className = i < stage ? 'done' : i === stage ? 'now' : '');
+  // Each step owns an equal share of the bar; within a step it creeps forward
+  // so the bar never looks frozen while a model loads.
+  const s = (Date.now() - t0) / 1000, creep = 1 - Math.exp(-s / 40);
+  const pct = Math.min(99, (stage + 0.85 * creep) / n * 100);
+  document.getElementById('bar').style.width = Math.max(3, pct) + '%';
+  document.getElementById('t').textContent = Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  if (items[stage]) document.getElementById('step').textContent = items[stage].textContent;
+  if (s > 240) document.getElementById('lead').textContent = 'Taking longer than usual. It keeps trying; if nothing changes in a few more minutes, reload this page.';
+}}
+async function poll(){{
+  try {{
+    const r = await (await fetch('/ready', {{cache: 'no-store'}})).json();
+    if (!r.running) return location.replace('/host');
+    if (typeof r.stage === 'number') stage = Math.max(stage, r.stage);
+    if (r.ready) {{ stage = n; paint(); document.getElementById('bar').style.width = '100%';
+                   document.getElementById('step').textContent = 'Ready';
+                   return setTimeout(() => location.replace('/host?waiting=0'), 700); }}
+  }} catch (e) {{}}
+  setTimeout(poll, 2000);
+}}
+setInterval(paint, 500); paint(); poll();
+</script></div></body></html>"""
 
 
 def _offline_page():
