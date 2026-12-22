@@ -205,7 +205,9 @@ class Channel:
         backlog = self._busy_until - self._now(end)
         rate = config.SPEECH_BASE_RATE if by_tempo else choose_rate(backlog)
         began = time.monotonic()
-        data, seconds = self._synthesize(text, self.voice, rate)
+        # Some languages take longer to say the same thing (Hindi, Korean);
+        # their voices start a little faster so they don't fall behind.
+        data, seconds = self._synthesize(text, self.voice, rate * config.VOICE_SPEED.get(self.language, 1.0))
         tempo = 1.0
         if by_tempo:
             # Measured after synthesis, so the factor reflects the backlog the

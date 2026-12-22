@@ -238,6 +238,11 @@ SPEECH_SAMPLE_RATE = 22050
 # with .venv-tts (see scripts/speak_live.py --engine kokoro).
 SPEECH_ENGINE = os.environ.get("PASSAGE_SPEECH_ENGINE", "say")
 KOKORO_SPEED = 1.15                    # Kokoro's natural pace reads slow for a sermon.
+# Extra speed per language, on top of KOKORO_SPEED. Measured on the 2026-12-06
+# sermon (A10G): Hindi's voice ran 1.13x and Korean's 1.19x as long as the
+# speaker, so they fell behind and skipped 20-29% of sentences; the others
+# ran 0.85-0.90x. These bring both to about 0.95x.
+VOICE_SPEED = {"Hindi": 1.2, "Korean": 1.25}
 KOKORO_VOICES = {
     "Spanish": ("e", "em_alex"),       # male
     "Chinese": ("z", "zm_yunjian"),    # male, Mandarin

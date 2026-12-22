@@ -56,3 +56,11 @@ def test_a_failed_line_raises_but_the_worker_lives_on(fake_melo):
         speech._synthesize_melo("boom", "KR", config.SPEECH_BASE_RATE)
     data, _ = speech._synthesize_melo("괜찮아요", "KR", config.SPEECH_BASE_RATE)
     assert data[:4] == b"RIFF"
+
+
+def test_slow_languages_are_asked_to_speak_faster(monkeypatch):
+    rates = []
+    channel = speech.Channel("Korean", "KR", synthesize=lambda t, v, r: (rates.append(r), (b"RIFF", 1.0))[1],
+                             clock=lambda: 0.0, stretch=lambda d, t: (d, 1.0))
+    channel.process("하나", 0.0, 1.0)
+    assert rates == [config.SPEECH_BASE_RATE * config.VOICE_SPEED["Korean"]]
