@@ -1,0 +1,37 @@
+
+Hindi: 79 sentences, 2 skipped (3%)
+  lag behind speaker (start of clip after sentence ends): p10 2.1s · median 8.2s · p90 12.2s · max 14.5s
+  speech length vs English: 0.92x (516s spoken for 562s said)
+  synthesis: median 0.37s; sped up for 49/77 sentences, top rate 200 wpm, tempo median 1.40x max 1.40x
+
+French: 80 sentences, 2 skipped (2%)
+  lag behind speaker (start of clip after sentence ends): p10 1.9s · median 6.3s · p90 11.0s · max 14.0s
+  speech length vs English: 0.84x (474s spoken for 563s said)
+  synthesis: median 0.36s; sped up for 39/78 sentences, top rate 200 wpm, tempo median 1.38x max 1.40x
+
+Korean: 80 sentences, 9 skipped (11%)
+  lag behind speaker (start of clip after sentence ends): p10 2.9s · median 7.4s · p90 12.0s · max 14.3s
+  speech length vs English: 0.88x (498s spoken for 563s said)
+  synthesis: median 0.71s; sped up for 40/71 sentences, top rate 200 wpm, tempo median 1.39x max 1.40x
+
+Spanish: 80 sentences, 2 skipped (2%)
+  lag behind speaker (start of clip after sentence ends): p10 1.8s · median 7.1s · p90 11.8s · max 14.4s
+  speech length vs English: 0.87x (491s spoken for 563s said)
+  synthesis: median 0.36s; sped up for 45/78 sentences, top rate 200 wpm, tempo median 1.34x max 1.40x
+
+Portuguese: 80 sentences, 2 skipped (2%)
+  lag behind speaker (start of clip after sentence ends): p10 1.5s · median 6.2s · p90 11.3s · max 14.7s
+  speech length vs English: 0.85x (477s spoken for 563s said)
+  synthesis: median 0.28s; sped up for 41/78 sentences, top rate 200 wpm, tempo median 1.34x max 1.40x
+
+Chinese: 80 sentences, 2 skipped (2%)
+  lag behind speaker (start of clip after sentence ends): p10 1.3s · median 5.6s · p90 10.8s · max 13.3s
+  speech length vs English: 0.81x (456s spoken for 563s said)
+  synthesis: median 0.27s; sped up for 36/78 sentences, top rate 200 wpm, tempo median 1.33x max 1.40x
+
+  wrote /proto/output/20261222-015450/listen-Hindi.m4a
+  wrote /proto/output/20261222-015450/listen-French.m4a
+  wrote /proto/output/20261222-015450/listen-Korean.m4a
+  wrote /proto/output/20261222-015450/listen-Spanish.m4a
+  wrote /proto/output/20261222-015450/listen-Portuguese.m4a
+  wrote /proto/output/20261222-015450/listen-Chinese.m4a

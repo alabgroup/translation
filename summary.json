@@ -1,0 +1,50 @@
+{
+  "gpu": "A10G",
+  "whisper_model": "small",
+  "lines": 81,
+  "subtitle_delay_median": 0.5,
+  "subtitle_delay_max": 1.2,
+  "Spanish": {
+    "sentences": 80,
+    "skipped_pct": 2.5,
+    "voice_lag_median": 7.1,
+    "synth_seconds_median": 0.36
+  },
+  "Chinese": {
+    "sentences": 80,
+    "skipped_pct": 2.5,
+    "voice_lag_median": 5.6,
+    "synth_seconds_median": 0.27
+  },
+  "Portuguese": {
+    "sentences": 80,
+    "skipped_pct": 2.5,
+    "voice_lag_median": 6.2,
+    "synth_seconds_median": 0.28
+  },
+  "French": {
+    "sentences": 80,
+    "skipped_pct": 2.5,
+    "voice_lag_median": 6.3,
+    "synth_seconds_median": 0.36
+  },
+  "Hindi": {
+    "sentences": 79,
+    "skipped_pct": 2.5,
+    "voice_lag_median": 8.2,
+    "synth_seconds_median": 0.37
+  },
+  "Korean": {
+    "sentences": 80,
+    "skipped_pct": 11.2,
+    "voice_lag_median": 7.4,
+    "synth_seconds_median": 0.71
+  },
+  "Arabic": {
+    "translated_lines": 81
+  },
+  "Traditional Chinese": {
+    "translated_lines": 81
+  },
+  "pass": false
+}
