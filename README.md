@@ -161,8 +161,9 @@ the OBS overlay on the right.
 
 ## Tuning during a service
 
-The control page carries sliders for the settings worth adjusting against a real
-room. They apply immediately - the capture loop re-reads them every 100 ms block
+The control page and the host page (`/host`) carry sliders for the settings worth
+adjusting against a real room. Changes last until Passage restarts; in the cloud,
+that is each time the server turns off. They apply immediately - the capture loop re-reads them every 100 ms block
 and the overlay picks them up on its next poll, so nothing restarts.
 
 | Slider | Effect |
@@ -171,6 +172,8 @@ and the overlay picks them up on its next poll, so nothing restarts.
 | Silence threshold | Set just above the room's noise floor, watching the meter. Too low and phrases never finalize; too high and quiet speech is cut off |
 | Shortest phrase kept | Lower to catch short responses. "Amen" alone is roughly 0.4 s of speech |
 | Longest phrase before a forced cut | Caps worst-case delay for a speaker who does not pause |
+| Most words in one line | How long an unfinished sentence may grow while it is joined to what follows. Reaching it sends the line as it is; no words are dropped. Checked as each phrase arrives, so a line can run over |
+| Longest wait for a sentence to finish | An unfinished sentence goes out anyway after this long |
 | Lines on the overlay | How much history stays on screen |
 | Clear overlay after silence | Fades out after this long with no speech; 0 never clears. Default 60s — short values blank the panel during ordinary pauses, which reads as a fault |
 | Text size | Overlay text, in percent of canvas height |

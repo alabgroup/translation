@@ -122,26 +122,37 @@ DERIVED_LANGS = {
 # --- Live-tunable settings ---
 # Exposed as sliders on the control page and changed while the service runs.
 # Bounds are enforced server-side; anything not listed here needs a restart.
+# `group` is the heading a setting sits under on the host page.
 TUNABLE = {
     "SILENCE_SECONDS": dict(
-        label="Pause before a phrase ends", unit="s", min=0.2, max=2.5, step=0.05,
+        group="Where lines are cut", label="Pause before a phrase ends", unit="s", min=0.2, max=2.5, step=0.05,
         help="Shorter reacts faster but chops sentences, which translates worse."),
     "SILENCE_RMS": dict(
-        label="Silence threshold", unit="", min=0.001, max=0.08, step=0.001,
+        group="What counts as speech", label="Silence threshold", unit="", min=0.001, max=0.08, step=0.001,
         help="Set just above the room's noise floor. Watch the meter."),
     "MIN_UTTERANCE_SECONDS": dict(
-        label="Shortest phrase kept", unit="s", min=0.2, max=3.0, step=0.1,
+        group="What counts as speech", label="Shortest phrase kept", unit="s", min=0.2, max=3.0, step=0.1,
         help="Lower this to catch short responses like 'Amen'."),
     "MAX_UTTERANCE_SECONDS": dict(
-        label="Longest phrase before a forced cut", unit="s", min=3, max=30, step=1,
-        help="Caps the worst-case delay for a speaker who never pauses."),
+        group="Where lines are cut", label="Longest phrase before a forced cut", unit="s", min=3, max=30, step=1,
+        help="Caps the delay for a speaker who never pauses. On a real sermon, "
+             "8 s gave lines of about 26 words and 12 s about 36."),
+    "MAX_MERGED_WORDS": dict(
+        group="Where lines are cut", label="Most words in one line", unit="words", min=10, max=100, step=1,
+        help="An unfinished sentence is held and joined to what follows until it "
+             "reaches this many words, then sent as it is. No words are dropped. Checked as each "
+             "phrase arrives, so a line can run over."),
+    "MAX_HOLD_SECONDS": dict(
+        group="Where lines are cut", label="Longest wait for a sentence to finish", unit="s", min=1, max=20, step=0.5,
+        help="An unfinished sentence goes out anyway after this long. Shorter is "
+             "quicker but translates more half sentences."),
     "VISIBLE_LINES": dict(
-        label="Lines on the overlay", unit="", min=1, max=12, step=1),
+        group="OBS captions", label="Lines on the overlay", unit="", min=1, max=12, step=1),
     "CLEAR_SUBTITLES_AFTER_SECONDS": dict(
-        label="Clear overlay after silence", unit="s", min=0, max=300, step=5,
+        group="OBS captions", label="Clear overlay after silence", unit="s", min=0, max=300, step=5,
         help="Fades out after this long with no speech. 0 never clears."),
     "FONT_SIZE_VH": dict(
-        label="Text size", unit="vh", min=1.5, max=8.0, step=0.1),
+        group="OBS captions", label="Text size", unit="vh", min=1.5, max=8.0, step=0.1),
 }
 
 # --- Translation corrections ---

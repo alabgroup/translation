@@ -160,6 +160,15 @@ def test_snapshot_reports_the_bounds_alongside_the_current_value():
             assert key in entry, f"{name} is missing {key}"
 
 
+def test_snapshot_keeps_the_shipped_default_after_a_change():
+    shipped = config.MAX_MERGED_WORDS
+
+    settings.update({"MAX_MERGED_WORDS": shipped - 20})
+
+    entry = settings.snapshot()["MAX_MERGED_WORDS"]
+    assert (entry["value"], entry["default"]) == (shipped - 20, shipped)
+
+
 def test_settings_are_restored_between_tests():
     # Paired with the module-wide restore_config fixture: this test moves a
     # value, and the next one to read it must see the configured default.

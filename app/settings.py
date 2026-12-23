@@ -10,12 +10,16 @@ import config
 
 _lock = threading.Lock()
 
+# What config.py ships with, read before anything can change it, so "reset"
+# works even from a page opened after the settings were moved.
+_DEFAULTS = {name: getattr(config, name) for name in config.TUNABLE}
+
 
 def snapshot():
-    """Current value and bounds for each tunable setting."""
+    """Current value, default and bounds for each tunable setting."""
     with _lock:
         return {
-            name: {**spec, "value": getattr(config, name)}
+            name: {**spec, "value": getattr(config, name), "default": _DEFAULTS[name]}
             for name, spec in config.TUNABLE.items()
         }
 

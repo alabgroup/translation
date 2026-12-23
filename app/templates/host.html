@@ -69,6 +69,13 @@
   ul.links .copied code::after { content: "  ✓ copied"; color: var(--ok); font-family: -apple-system, sans-serif; font-weight: 600; }
   ol { padding-left: 20px; margin: 0; color: var(--label-2); }
   ol li { margin-bottom: 6px; }
+  .tune-group { font-size: 14px; font-weight: 650; color: var(--label-2); margin: 24px 0 12px; }
+  .tune + .tune { margin-top: 20px; }
+  .tune-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .tune label { font-weight: 600; font-size: 16px; }
+  .tune output { font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tune input { width: 100%; height: 28px; margin: 4px 0 0; accent-color: var(--ok); cursor: pointer; }
+  .tune .small { margin-top: 2px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -101,6 +108,14 @@
       <button class="btn stop" id="stop" hidden>Stop</button>
       <button class="btn alt" id="end" hidden>End the service and turn the server off</button>
     </div>
+  </div>
+
+  <div class="card">
+    <h2>Tuning</h2>
+    <p class="small">Changes apply straight away, for everyone. They go back to the defaults when the server turns off.</p>
+    <p class="small err" id="tune-error" role="alert" hidden></p>
+    <div id="tuning"></div>
+    <button class="btn alt" id="tune-reset" style="margin-top:22px" hidden>Reset to defaults</button>
   </div>
 
   <div class="card">
@@ -250,6 +265,86 @@ function stop() {
   $("mic").hidden = false; $("tab").hidden = !navigator.mediaDevices?.getDisplayMedia; $("stop").hidden = true;
   setState("Not sending", "", "Stopped. Listeners will see that the service has ended.");
 }
+
+// Tuning. The sliders are built from what the server says it can change
+// (config.TUNABLE), so a setting added there shows up here by itself.
+let tunable = {};
+function tuneError(text) { $("tune-error").textContent = text; $("tune-error").hidden = !text; }
+
+function buildTuning() {
+  const groups = new Map();
+  for (const [name, s] of Object.entries(tunable)) {
+    const title = s.group || "Other";
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title).push(tuneRow(name, s));
+  }
+  $("tuning").replaceChildren(...[...groups].map(([title, rows]) => {
+    const section = document.createElement("section");
+    const h = document.createElement("h3"); h.className = "tune-group"; h.textContent = title;
+    section.append(h, ...rows);
+    return section;
+  }));
+  $("tune-reset").hidden = false;
+}
+
+function tuneRow(name, s) {
+  const row = document.createElement("div"); row.className = "tune";
+  const head = document.createElement("div"); head.className = "tune-head";
+  const label = document.createElement("label"); label.htmlFor = "t-" + name; label.textContent = s.label;
+  const value = document.createElement("output"); value.htmlFor = "t-" + name;
+  const input = document.createElement("input");
+  Object.assign(input, { type: "range", id: "t-" + name, min: s.min, max: s.max, step: s.step, value: s.value });
+  const places = (String(s.step).split(".")[1] || "").length;
+  const paint = () => {
+    value.textContent = Number(input.value).toFixed(places) + (s.unit ? " " + s.unit : "");
+    input.setAttribute("aria-valuetext", value.textContent);
+  };
+  input.addEventListener("input", paint);
+  input.addEventListener("change", async () => {
+    // Refused or unreachable: put the slider back to what the server is using.
+    if (!await saveTuning({ [name]: Number(input.value) })) { input.value = s.value; paint(); }
+  });
+  paint();
+  head.append(label, value); row.append(head, input);
+  if (s.help) {
+    const help = document.createElement("p"); help.className = "small"; help.id = "h-" + name; help.textContent = s.help;
+    input.setAttribute("aria-describedby", help.id); row.append(help);
+  }
+  return row;
+}
+
+async function saveTuning(changes) {
+  try {
+    const res = await fetch("/api/settings", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    for (const [name, v] of Object.entries(body)) tunable[name].value = v;
+    tuneError("");
+    return true;
+  } catch (e) {
+    tuneError("That change wasn't saved: " + e.message);
+    return false;
+  }
+}
+
+async function loadTuning() {
+  try {
+    const res = await fetch("/api/settings", { cache: "no-store", credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    tunable = await res.json();
+    tuneError("");
+    buildTuning();
+  } catch (e) {
+    tuneError("Couldn't load the settings yet. Trying again…");
+    setTimeout(loadTuning, 5000);
+  }
+}
+$("tune-reset").onclick = async () => {
+  const defaults = Object.fromEntries(Object.entries(tunable).map(([name, s]) => [name, s.default]));
+  if (await saveTuning(defaults)) buildTuning();
+};
+loadTuning();
 
 const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 $("mic").onclick = () => begin(() => navigator.mediaDevices.getUserMedia({ audio: raw }));
