@@ -167,16 +167,17 @@ def _keep_alive_while_audio():
         except Exception:
             live = False                         # still loading, or restarting
         now = time.time()
+        # Checked before extending: audio counts as live for some seconds after
+        # it stops, and extending on that would undo the host's End.
+        if (state.get("running_until") or 0) < now:
+            print("[cloud] the host ended the service: shutting down", flush=True)
+            os._exit(0)
         if live:
             last_audio = now
             state["running_until"] = now + IDLE_SHUTDOWN_SECONDS
             state["live_until"] = now + 30
         quiet_for = now - last_audio
         limit = START_GRACE_SECONDS if last_audio == began else IDLE_SHUTDOWN_SECONDS
-        ended = not live and (state.get("running_until") or 0) < now
-        if ended:
-            print("[cloud] the host ended the service: shutting down", flush=True)
-            os._exit(0)
         if quiet_for > limit:
             print(f"[cloud] no host audio for {quiet_for / 60:.0f} min: ending the service", flush=True)
             state["running_until"] = 0
