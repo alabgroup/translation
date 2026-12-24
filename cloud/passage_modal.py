@@ -231,9 +231,11 @@ def front():
             return RedirectResponse("/host?wrong=1", status_code=303)
         if not (await current(fresh=True))["running"]:
             await state.put.aio("engine_log", [])     # progress starts from scratch
+            await state.put.aio("started_at", time.time())
         await state.put.aio("running_until", time.time() + START_GRACE_SECONDS)
         await current(fresh=True)
-        response = RedirectResponse("/host", status_code=303)
+        # Straight to the loading screen, without first asking a sleeping GPU.
+        response = RedirectResponse("/host?waiting=1", status_code=303)
         response.set_cookie("passage_host", _token(pin), max_age=12 * 3600,
                             httponly=True, secure=True, samesite="lax")
         return response
@@ -255,7 +257,8 @@ def front():
             ready = False
         return JSONResponse({"ready": ready, "running": True,
                              "stage": len(STAGES) if ready else min(stage, len(STAGES) - 1),
-                             "stages": [name for name, _ in STAGES]})
+                             "elapsed": max(0, round(time.time() - (await state.get.aio("started_at") or time.time()))),
+                             "failed": not ready and any("run.py exited" in line for line in lines)})
 
     @web.get("/debug")
     async def debug(request: Request):
@@ -291,6 +294,8 @@ def front():
             return HTMLResponse(_offline_page(), status_code=503)
         if is_host_page and authed(request) and request.query_params.get("waiting") != "0":
             # The GPU may still be loading: show progress instead of a blank page.
+            if request.query_params.get("waiting") == "1":
+                return HTMLResponse(_warming_page())
             try:
                 r = await client.get("/api/status", timeout=httpx.Timeout(3, connect=3))
                 loaded = r.status_code == 200 and r.json().get("ready", False)
@@ -317,11 +322,11 @@ def front():
 # What the host sees while the GPU wakes, and the engine output that marks
 # each step as done (matched against the engine's own start-up lines).
 STAGES = [
-    ("Starting a GPU machine", "container started"),
+    ("Waking the server", "container started"),
     ("Starting Passage", "Control page:"),
-    ("Loading translation", "[argos] ready"),
+    ("Loading the translations", "[argos] ready"),
     ("Loading speech recognition", "[whisper] ready"),
-    ("Loading voices", "Spoken:"),
+    ("Loading the voices", "Spoken:"),
     ("Connecting the audio", "capturing from Browser"),
 ]
 
@@ -361,75 +366,134 @@ button:active{transform:scale(.985)}
 _BRAND = f'<a class="brand" href="{SITE}"><span class="mark" aria-hidden="true"></span>Passage</a>'
 
 
+# "Welcome" in each language the service speaks, in that language's colour
+# (the colours of config.LANGUAGE_COLORS). The loading screen turns through them.
+WELCOME = [
+    ("en", "Welcome", "#8E9AAF"), ("es", "Bienvenidos", "#E8875A"), ("zh", "欢迎", "#5FB79A"),
+    ("pt", "Bem-vindos", "#A896E8"), ("fr", "Bienvenue", "#5B8FD9"), ("ko", "환영합니다", "#D9647A"),
+    ("ar", "أهلاً وسهلاً", "#C9A24A"), ("hi", "स्वागत है", "#D98A3F"), ("zh-TW", "歡迎", "#3FA68F"),
+]
+
+# The host's screens before the console opens: the console's own dark look, so
+# PIN, loading and console read as one place.
+_HOST_STYLE = _STYLE + """<style>
+@property --accent{syntax:'<color>';inherits:true;initial-value:#E8875A}
+:root,:root:root{color-scheme:dark;--bg:#0c0d10;--card:#16181c;--card2:#1e2126;--line:rgba(140,150,168,.16);
+  --fg:#f2f3f5;--fg2:#a3a9b5;--fg3:#858c99;--ok:#5FB79A;--bad:#E86A5A;--shadow:none;
+  transition:--accent 1.1s cubic-bezier(.32,.72,0,1)}
+body::before{content:none}
+body{min-height:100dvh;display:flex;flex-direction:column;
+  background:radial-gradient(60rem 34rem at 50% -12rem,color-mix(in oklab,var(--accent) 24%,transparent),transparent 70%),var(--bg)}
+.brand{position:absolute;top:calc(env(safe-area-inset-top) + 20px);left:22px;margin:0;gap:9px}
+.mark{width:22px;height:22px;border-radius:6px;box-shadow:0 2px 10px rgba(232,106,90,.22)}
+.w{flex:1;width:100%;max-width:440px;display:flex;flex-direction:column;justify-content:center;padding-block:76px 48px}
+.go{color:#17110d;background:linear-gradient(145deg,color-mix(in oklab,var(--accent) 88%,white 14%),color-mix(in oklab,var(--accent) 92%,black 10%));
+  box-shadow:0 2px 16px color-mix(in oklab,var(--accent) 28%,transparent)}
+.go:disabled{opacity:.65;cursor:default}
+input:focus{outline-color:var(--accent)} :is(button,a):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,:root:root{animation:none!important;transition:none!important}}
+</style>"""
+
+
 def _start_page(wrong=False, logged_in=False):
-    error = '<p class="e">That PIN didn\'t match. Try again.</p>' if wrong else ""
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Start</title>{_STYLE}</head>
-<body><div class="w">{_BRAND}<h1>Start the service</h1>
-<p>Wakes the translation server. It's ready in about a minute, then you send the audio from the next page.</p>
+    error = '<p class="e" role="alert">That PIN didn\'t match. Try again.</p>' if wrong else ""
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Start</title>{_HOST_STYLE}</head>
+<body>{_BRAND}<div class="w"><h1>Start the service</h1>
+<p>Wakes the translation server. It takes a minute or two, then the console opens.</p>
 <form class="c" method="post" action="/start"><label for="pin">Host PIN</label>
 <input id="pin" type="password" name="pin" inputmode="numeric" autocomplete="current-password" autofocus required>{error}
-<button type="submit">Start</button></form>
-<p class="foot">Listeners open <a href="{SITE}">janetlee.me/passage</a>.</p></div></body></html>"""
+<button class="go" type="submit">Start</button></form>
+<p class="foot">Listeners open <a href="{SITE}">janetlee.me/passage</a>.</p></div>
+<script>
+const go = document.querySelector('.go');
+document.querySelector('form').addEventListener('submit', () => {{ go.disabled = true; go.textContent = 'Starting…'; }});
+addEventListener('pageshow', () => {{ go.disabled = false; go.textContent = 'Start'; }});   // back button
+</script></body></html>"""
 
 
 def _warming_page():
-    steps = "".join(f'<li data-i="{i}"><span class="ic"></span><span>{name}</span></li>'
-                    for i, (name, _) in enumerate(STAGES))
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Starting</title>{_STYLE}
+    import json
+    segments = "<i><b></b></i>" * len(STAGES)
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Passage · Starting</title>{_HOST_STYLE}
 <style>
-.brand .mark{{animation:breathe 2.4s ease-in-out infinite}}
-@keyframes breathe{{50%{{transform:scale(.9);opacity:.75}}}}
-.bar{{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0 4px}}
-.bar{{container-type:inline-size}}
-.bar i{{display:block;height:100%;width:3%;border-radius:6px;transition:width .8s ease;
-  background:linear-gradient(90deg,#5FB79A 0%,#5FB79A 58%,#E8B85A 80%,#E86A5A 100%);background-size:100cqw 100%}}
-.meta{{display:flex;justify-content:space-between;color:var(--fg2);font-size:14px;margin-bottom:18px}}
-ol{{list-style:none;margin:0;padding:0;display:grid;gap:12px}}
-li{{display:flex;align-items:center;gap:12px;color:var(--fg2)}}
-.ic{{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid var(--line);box-sizing:border-box;position:relative}}
-li.now{{color:var(--fg);font-weight:600}}
-li.now .ic{{border-color:var(--ok);border-right-color:transparent;animation:spin .8s linear infinite}}
-li.done{{color:var(--fg)}}
-li.done .ic{{background:var(--ok);border-color:var(--ok)}}
-li.done .ic::after{{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;
-  border-width:0 2px 2px 0;transform:rotate(45deg)}}
-@keyframes spin{{to{{transform:rotate(360deg)}}}}
-.tip{{font-size:15px;margin-top:22px;color:var(--fg3)}}
-@media (prefers-reduced-motion:reduce){{.mark,li.now .ic{{animation:none}}}}
+body{{background:radial-gradient(46rem 26rem at 50% 32%,color-mix(in oklab,var(--accent) 20%,transparent),transparent 72%),var(--bg)}}
+.w{{max-width:560px;text-align:center}}
+#word{{height:1.5em;margin:0 0 clamp(36px,9vh,76px);font:500 clamp(48px,11vw,84px)/1.5 Georgia,"Songti SC","Songti TC","Noto Serif",serif;
+  letter-spacing:-.02em;white-space:nowrap;color:color-mix(in oklab,var(--accent) 42%,var(--fg));
+  transition:opacity .45s ease,transform .45s ease,filter .45s ease}}
+#word:not(:lang(en),:lang(es),:lang(pt),:lang(fr)){{letter-spacing:0}}
+#word.out{{opacity:0;transform:translateY(-10px);filter:blur(6px)}} #word.in{{opacity:0;transform:translateY(12px);filter:blur(6px);transition:none}}
+h1{{font-size:19px;font-weight:620;letter-spacing:-.01em;margin:0 0 4px;min-height:1.3em}}
+#lead{{font-size:14.5px;margin:0;min-height:3em;text-wrap:balance}}
+.bar{{display:grid;grid-template-columns:repeat({len(STAGES)},1fr);gap:6px;margin:18px 0 10px}}
+.bar i{{height:4px;border-radius:2px;background:#2a2e35;overflow:hidden}}
+.bar b{{display:block;height:100%;width:0;border-radius:2px;background:var(--accent);transition:width .8s ease}}
+.meta{{display:flex;justify-content:space-between;font-size:12.5px;color:var(--fg3);font-variant-numeric:tabular-nums}}
+form{{margin-top:clamp(24px,5vh,44px)}}
+.quiet{{width:auto;background:none;color:var(--fg3);font-size:13.5px;font-weight:520;padding:8px 14px;border-radius:9px}}
+.quiet:hover{{background:var(--card2);color:var(--fg)}}
+.failed #word{{display:none}} .failed .bar b{{background:var(--bad)}}
 </style></head>
-<body><div class="w">{_BRAND}
-<h1>Starting Passage</h1><p id="lead">Waking the translation server. This usually takes a minute or two.</p>
-<div class="c"><div class="bar"><i id="bar"></i></div>
-<div class="meta"><span id="step">Starting a GPU machine</span><span id="t">0:00</span></div>
-<ol id="steps">{steps}</ol></div>
-<p class="tip">Meanwhile, open <b>janetlee.me/passage</b> on your phone to check it as a listener.</p>
+<body>{_BRAND}<div class="w">
+<div id="word" aria-hidden="true" lang="en">Welcome</div>
+<h1 id="step" role="status">{STAGES[0][0]}</h1>
+<p id="lead">This usually takes a minute or two. The console opens by itself.</p>
+<div class="bar" id="bar" role="progressbar" aria-label="Starting" aria-valuemin="0" aria-valuemax="{len(STAGES)}">{segments}</div>
+<div class="meta"><span id="count"></span><span id="t">0:00</span></div>
+<form method="post" action="/end"><button class="quiet" id="cancel">Cancel</button></form>
+</div>
 <script>
-const t0 = Date.now(), items = [...document.querySelectorAll('#steps li')], n = items.length;
-let stage = 0;
-function paint(){{
-  items.forEach((li, i) => li.className = i < stage ? 'done' : i === stage ? 'now' : '');
-  // Each step owns an equal share of the bar; within a step it creeps forward
-  // so the bar never looks frozen while a model loads.
-  const s = (Date.now() - t0) / 1000, creep = 1 - Math.exp(-s / 40);
-  const pct = Math.min(99, (stage + 0.85 * creep) / n * 100);
-  document.getElementById('bar').style.width = Math.max(3, pct) + '%';
-  document.getElementById('t').textContent = Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-  if (items[stage]) document.getElementById('step').textContent = items[stage].textContent;
-  if (s > 240) document.getElementById('lead').textContent = 'Taking longer than usual. It keeps trying; if nothing changes in a few more minutes, reload this page.';
+const STEPS = {json.dumps([name for name, _ in STAGES])}, WORDS = {json.dumps(WELCOME, ensure_ascii=False)};
+const $ = (id) => document.getElementById(id), n = STEPS.length, fills = [...document.querySelectorAll('.bar b')];
+let t0 = Date.now(), stage = 0, stageAt = t0, done = false, failed = false, misses = 0;
+
+function paint() {{
+  const s = Math.max(0, (Date.now() - t0) / 1000);
+  // Finished steps are full. The current one creeps, so a long load never
+  // looks frozen, but it only fills when the server says the step is done.
+  const creep = 90 * (1 - Math.exp(-(Date.now() - stageAt) / 1000 / 25));
+  fills.forEach((f, i) => f.style.width = (i < stage ? 100 : i === stage ? Math.max(4, creep) : 0) + '%');
+  $('bar').setAttribute('aria-valuenow', stage);
+  $('t').textContent = Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  $('count').textContent = done ? '' : `Step ${{Math.min(stage + 1, n)}} of ${{n}}`;
+  const step = done ? 'Ready' : failed ? "The server couldn't start" : STEPS[Math.min(stage, n - 1)];
+  if ($('step').textContent !== step) $('step').textContent = step;       // announce changes only
+  $('lead').textContent = done ? 'Opening the console.'
+    : failed ? 'It stopped while loading. Go back and start it again.'
+    : misses > 3 ? "Can't reach the server. Check this device's internet connection. It keeps trying."
+    : s > 240 ? 'This is taking longer than usual. It keeps trying; if nothing changes in a few minutes, cancel and start again.'
+    : 'This usually takes a minute or two. The console opens by itself.';
 }}
-async function poll(){{
+
+async function poll() {{
   try {{
-    const r = await (await fetch('/ready', {{cache: 'no-store'}})).json();
+    const res = await fetch('/ready', {{cache: 'no-store'}});
+    if (!res.ok) throw new Error(res.status);
+    const r = await res.json();
     if (!r.running) return location.replace('/host');
-    if (typeof r.stage === 'number') stage = Math.max(stage, r.stage);
-    if (r.ready) {{ stage = n; paint(); document.getElementById('bar').style.width = '100%';
-                   document.getElementById('step').textContent = 'Ready';
-                   return setTimeout(() => location.replace('/host?waiting=0'), 700); }}
-  }} catch (e) {{}}
+    misses = 0;
+    if (typeof r.elapsed === 'number') t0 = Date.now() - r.elapsed * 1000;     // survives a reload
+    if (r.stage > stage) {{ stage = r.stage; stageAt = Date.now(); }}
+    failed = !!r.failed;
+    document.body.classList.toggle('failed', failed);
+    $('cancel').textContent = failed ? 'Go back' : 'Cancel';
+    if (r.ready) {{ done = true; stage = n; paint(); return setTimeout(() => location.replace('/host?waiting=0'), 900); }}
+  }} catch (e) {{ misses++; }}
+  paint();
   setTimeout(poll, 2000);
 }}
+
+let at = 0;
+document.documentElement.style.setProperty('--accent', WORDS[0][2]);
+setInterval(() => {{
+  if (failed || document.hidden) return;
+  const word = $('word'), [lang, text, color] = WORDS[at = (at + 1) % WORDS.length];
+  word.className = 'out';
+  document.documentElement.style.setProperty('--accent', color);
+  setTimeout(() => {{ word.className = 'in'; word.lang = lang; word.textContent = text; void word.offsetWidth; word.className = ''; }}, 450);
+}}, 2800);
 setInterval(paint, 500); paint(); poll();
-</script></div></body></html>"""
+</script></body></html>"""
 
 
 def _offline_page():
