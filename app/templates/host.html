@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{% if authed %} class="live"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -70,85 +70,152 @@
   ul.links .copied code::after { content: "  ✓ copied"; color: var(--ok); font-family: -apple-system, sans-serif; font-weight: 600; }
   ol { padding-left: 20px; margin: 0; color: var(--label-2); }
   ol li { margin-bottom: 6px; }
-  /* ---- Console: one laptop screen, no page scrolling ---- */
-  .console { display: flex; flex-direction: column; gap: 10px; padding: 13px 14px 12px; font-size: 14px; line-height: 1.4; }
-  .console .btn { width: auto; margin: 0; padding: 9px 14px; border-radius: 10px; font-size: 14px; white-space: nowrap; }
-  .console .btn:focus-visible { outline: 2px solid var(--ok); outline-offset: 2px; }
-  .bar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
-  .bar .brand { margin: 0; }
-  .status { flex: 1 1 220px; min-width: 0; }
-  .status .state { font-size: 15px; gap: 8px; }
-  .status p { margin: 0; color: var(--label-2); font-size: 13px; }
-  .bar .meter { width: 150px; margin: 0; flex: none; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .notice { margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--bad); }
+  /* ---- Console ----
+     The control page's look: one dark canvas, lit by the colour of whichever
+     language is on OBS. Fits a laptop screen with no page scrolling. */
+  @property --accent { syntax: '<color>'; inherits: true; initial-value: #E8875A; }
+  html.live { color-scheme: dark; transition: --accent 700ms cubic-bezier(.32,.72,0,1);
+    --canvas: #0c0d10; --surface: #16181c; --surface-2: #1e2126; --surface-3: #2a2e35; --line: rgba(140,150,168,.16);
+    --label: #f2f3f5; --label-2: #a3a9b5; --label-3: #858c99; --ok: #5FB79A; --warn: #E8B85A; --bad: #E86A5A; --shadow: none; }
+  .live body { background: var(--canvas); font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .live body::before { content: none; }
+  .live ::selection { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+  .live :is(button, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .stage { background: #15161b; color: #f3f4f6; border-radius: 16px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
-  .stage-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  #chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  #chips button { font-size: 13px; line-height: 1.3; padding: 4px 11px 4px 9px; border-radius: 99px; cursor: pointer;
-                  border: 1px solid #3a3e48; background: transparent; color: #9aa0ab; display: flex; align-items: center; gap: 7px; }
-  #chips button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--c); }
-  #chips button[aria-pressed=true] { background: #272b33; color: #f3f4f6; }
-  #chips button[aria-pressed=true]::before { background: var(--c); }
-  #chips button:focus-visible, .tile button:focus-visible { outline: 2px solid #5FB79A; outline-offset: 2px; }
-  #feed-state { color: #a5abb6; font-size: 13px; white-space: nowrap; }
-  #tiles { flex: 1; min-height: 0; display: grid; gap: 8px 10px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
-           grid-auto-rows: minmax(0, 1fr); }
+  .side { padding: 20px 20px 16px; }
+  .top { display: flex; align-items: center; gap: 4px; }
+  .live .brand { margin: 0 auto 0 0; gap: 9px; }
+  .live .mark { width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 2px 10px rgba(232,106,90,.22); }
+  .live .brand b { font-size: 18px; font-weight: 620; letter-spacing: -.024em; color: transparent;
+    background: linear-gradient(100deg, var(--label) 20%, color-mix(in oklab, var(--accent) 62%, var(--label)) 100%);
+    -webkit-background-clip: text; background-clip: text; }
+  .quiet { border: 0; background: none; color: var(--label-2); font-size: 12.5px; padding: 5px 8px; border-radius: 7px; cursor: pointer; }
+  .quiet:hover { background: var(--surface-2); color: var(--label); }
+
+  .send { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .live .state { font-size: 14px; font-weight: 600; gap: 9px; }
+  .live .dot { width: 7px; height: 7px; background: var(--label-3); margin: 0 2px; }
+  .live .dot.on { background: var(--ok); } .live .dot.warn { background: var(--warn); } .live .dot.bad { background: var(--bad); }
+  .live .dot.on, .live .dot.warn { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 22%, transparent); animation: pulse 2.2s ease-in-out infinite; }
+  .live .dot.warn { box-shadow: 0 0 0 3px color-mix(in oklab, var(--warn) 22%, transparent); }
+  @keyframes pulse { 50% { opacity: .45; } }
+  #detail { margin: 2px 0 0 20px; font-size: 12px; color: var(--label-2); }
+  .live .meter { height: 6px; border-radius: 3px; margin: 11px 0 13px; }
+  .send-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .live .btn { width: auto; flex: 1 1 auto; margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    color: #17110d; background: linear-gradient(145deg, color-mix(in oklab, var(--accent) 88%, white 14%), color-mix(in oklab, var(--accent) 92%, black 10%));
+    box-shadow: 0 2px 12px color-mix(in oklab, var(--accent) 28%, transparent); transition: filter 160ms ease, background 160ms ease; }
+  .live .btn:hover { filter: brightness(1.07); }
+  .live .btn.alt { background: var(--surface-2); color: var(--label); box-shadow: inset 0 0 0 1px var(--line); font-weight: 520; }
+  .live .btn.alt:hover { background: var(--surface-3); filter: none; }
+  .live .btn.stop { background: linear-gradient(145deg, #ee7c6d, #dd5e4f); color: #1d0a07; box-shadow: 0 2px 12px rgba(232,106,90,.25); }
+
+  .tuner-head { display: flex; align-items: center; justify-content: space-between; }
+  .title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--label-3); margin: 0; }
+  .tuner-head .quiet { margin-right: -8px; }
+  #tune-error { margin: 2px 0 6px; font-size: 12px; }
+  .tune-group { font-size: 11.5px; font-weight: 520; color: var(--label-3); margin: 0; }
+  .tune-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.35; }
+  .tune output { font-size: 11.5px; white-space: nowrap; color: color-mix(in oklab, var(--accent) 70%, var(--label)); }
+  .tune input { display: block; appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
+  .tune input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+    background: linear-gradient(90deg, color-mix(in oklab, var(--accent) 45%, var(--surface-3)), color-mix(in oklab, var(--accent) 85%, var(--surface-3))) 0 / var(--p) 100% no-repeat, var(--surface-3); }
+  .tune input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--surface-3); }
+  .tune input::-moz-range-progress { height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--accent) 75%, var(--surface-3)); }
+  .tune input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
+  .tune input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
+  .tune .small { font-size: 12px; margin: 2px 0 0; }
+
+  .stage { padding: 20px 24px 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  #chips { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -7px; }
+  #chips button { border: 0; background: none; border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 520; cursor: pointer;
+    color: var(--label-3); display: flex; align-items: center; gap: 6px; transition: background 160ms ease, color 160ms ease; }
+  #chips button::before { content: ""; width: 8px; height: 8px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--c); opacity: .7; }
+  #chips button[aria-pressed=true] { color: var(--label); }
+  #chips button[aria-pressed=true]::before { background: var(--c); opacity: 1; }
+  #chips button:hover { background: var(--surface-2); color: var(--label); }
+  #feed-state { color: var(--label-3); font-size: 12px; white-space: nowrap; }
+  .notice { margin: 0; font-size: 13px; color: var(--warn); }
+
+  #tiles { flex: 1; min-height: 0; display: grid; gap: 13px 14px; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
   .tile { display: flex; flex-direction: column; min-height: 0; min-width: 0; cursor: pointer; container-type: inline-size; }
-  .tile.tall { grid-row: span var(--rows, 1); }
-  .words { flex: 1; min-height: 0; overflow-y: auto; background: #000; border-radius: 9px; border: 2px solid transparent;
-           padding: 10px 12px; display: flex; flex-direction: column-reverse; scrollbar-width: thin; scrollbar-color: #3a3e48 transparent;
-           font: 400 clamp(14px, 6.4cqw, 22px)/1.36 "Lora", Georgia, "Songti SC", "Noto Serif", serif; }
-  .words:hover { border-color: #3a3e48; }
+  .frame { flex: 1; min-height: 0; display: flex; border-radius: 12px; overflow: hidden; background: #000;
+    box-shadow: 0 0 0 1px var(--line), 0 10px 26px rgba(0,0,0,.45); transition: box-shadow 300ms ease, transform 300ms ease; }
+  .tile:hover .frame { transform: translateY(-2px); }
+  .tile.on .frame { box-shadow: 0 0 0 2px var(--c), 0 12px 32px rgba(0,0,0,.5), 0 0 54px -12px var(--c); }
   /* column-reverse: the browser itself keeps the newest line in view through
-     resizes and font loading. scrollTop is 0 at the bottom, negative above. */
-  .tile.on .words { border-color: var(--c); }
-  .words p { margin: 0 0 .45em; color: #8b8f98; overflow-wrap: anywhere; }
+     resizes and font loading. scrollTop is 0 at the bottom, negative above.
+     Older lines dissolve at the top edge instead of being sliced by it. */
+  .words { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px 13px; display: flex; flex-direction: column-reverse; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 min(64px, 40%)); mask-image: linear-gradient(transparent, #000 min(64px, 40%));
+    font: 500 clamp(15px, 5.1cqw, 25px)/1.34 "Lora", Georgia, "Songti SC", "Songti TC", "Noto Serif", serif; }
+  .few .words { font-size: clamp(17px, 6cqw, 30px); }
+  .words p { margin: 0 0 .36em; color: #7f8289; overflow-wrap: anywhere; transition: color 400ms ease; }
   .words p:last-child { margin-bottom: 0; color: #fff; font-weight: 700; }
-  .tile button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; padding: 3px 3px 0;
-                 font-size: 13px; font-weight: 600; color: #dfe2e7; border-radius: 4px; }
-  .tile .obs { color: var(--c); }
+  .words p.new { animation: arrive 420ms ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+  .tile button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 8px 2px 0; font-size: 12px; font-weight: 560; line-height: 1.3; border-radius: 4px; }
+  .tile button::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+  .obs { margin-left: auto; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--label-3); }
+  .tile .obs::after { content: "Put on OBS"; opacity: 0; transition: opacity 160ms ease; }
+  .tile:hover .obs::after, .tile button:focus-visible .obs::after { opacity: 1; }
+  .tile.on .obs { color: var(--c); }
+  .tile.on .obs::after { content: "On OBS"; opacity: 1; }
 
-  .tuner { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px 14px 10px; }
-  .tuner-head { display: flex; align-items: center; gap: 14px; min-height: 38px; }
-  .tuner-head h2 { font-size: 15px; margin: 0; }
-  .tuner-head p { flex: 1; margin: 0; font-size: 12.5px; line-height: 1.35; color: var(--label-2); }
-  .tuner-head p.err { color: var(--bad); }
-  .tuner-head .btn { padding: 6px 12px; font-size: 13px; }
-  .tune-group { font-size: 12px; font-weight: 600; color: var(--label-3); margin: 0 0 2px; }
-  .tune-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .tune label { font-weight: 600; font-size: 13px; }
-  .tune output { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .tune input { display: block; width: 100%; height: 18px; margin: 0; accent-color: var(--ok); cursor: pointer; }
-
-  .pop { margin: auto; width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; color: var(--label); }
-  .pop::backdrop { background: rgba(0,0,0,.4); }
+  .live .pop { margin: auto; width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; color: var(--label);
+    background: var(--surface); border-color: var(--line); box-shadow: 0 24px 80px rgba(0,0,0,.6); }
+  .live .pop::backdrop { background: rgba(5,6,8,.6); backdrop-filter: blur(6px); }
+  .live .pop .small, .live .pop ol { font-size: 14px; }
+  #tune-help { display: none; }
 
   @media (min-width: 1000px) {
-    /* min-height: on an unusually short window, scroll rather than crush. */
-    .console { height: 100dvh; min-height: 540px; }
-    .stage { flex: 1; min-height: 0; }
-    #tuning { display: flex; gap: 26px; }
-    #tuning section { flex: var(--n) 1 0; min-width: 0; }
-    .tune-rows { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); gap: 5px 22px; }
-    /* Help shows in the panel's heading instead, for the setting in hand. */
+    .console { height: 100dvh; min-height: 520px; display: grid; grid-template: minmax(0, 1fr) / 312px minmax(0, 1fr); }
+    .side { position: relative; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; scrollbar-width: none; border-right: 1px solid var(--line);
+      background: radial-gradient(125% 55% at 12% -8%, color-mix(in oklab, var(--accent) 20%, transparent), transparent 62%); }
+    .stage { min-height: 0; background: radial-gradient(90% 42% at 88% -6%, color-mix(in oklab, var(--accent) 13%, transparent), transparent 58%); }
+    /* The sliders share whatever height is left, so they breathe on a tall
+       screen and still fit on a short one. */
+    .tuner { flex: 1 0 auto; display: flex; flex-direction: column; }
+    #tuning { flex: 1; max-height: 580px; display: flex; flex-direction: column; justify-content: space-between; }
+    #tuning section, .tune-rows { display: contents; }
+    .tune-group { padding-top: 5px; }
     .tune .small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tune label { cursor: help; }
+    #tune-help.show { display: block; position: fixed; left: 304px; z-index: 5; width: 270px; padding: 10px 13px; border-radius: 11px; pointer-events: none;
+      background: var(--surface-3); color: var(--label); font-size: 12.5px; line-height: 1.45; box-shadow: 0 0 0 1px var(--line), 0 12px 34px rgba(0,0,0,.55); }
+  }
+  @media (min-width: 1000px) and (max-height: 700px) {
+    .side { padding: 14px 18px 10px; gap: 10px; }
+    .send { padding: 11px 13px; }
+    .live .meter { margin: 8px 0 10px; }
+    .stage { padding: 13px 20px 13px; gap: 9px; }
+    #tiles { gap: 9px 13px; }
+    .tile button { margin-top: 5px; }
+    .words { padding: 10px 14px 9px; }
+    .tune-group { padding-top: 2px; font-size: 11px; line-height: 1.3; }
+    .tune input { height: 13px; }
   }
   @media (max-width: 999px) {
-    #tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 210px; }
-    .tile.tall { grid-row: auto; grid-column: 1 / -1; }
-    .bar .meter { width: 100%; order: 5; }
-    .stage-head, .tuner-head { flex-wrap: wrap; gap: 8px 14px; }
-    .stage-head { flex-direction: column-reverse; align-items: flex-start; }
-    .tuner-head h2 { flex: 1; }
-    .tuner-head p { flex: 1 0 100%; order: 3; }
-    .tune-group { margin: 18px 0 10px; font-size: 14px; }
+    .console { display: flex; flex-direction: column;
+      background: radial-gradient(130% 380px at 12% -60px, color-mix(in oklab, var(--accent) 20%, transparent), transparent 70%); }
+    .side { display: contents; }
+    .top { padding: calc(env(safe-area-inset-top) + 18px) 16px 14px; }
+    .send { margin: 0 16px; }
+    .stage { padding: 20px 16px; }
+    .stage-head { flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+    #tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 220px; }
+    .tile:first-child { grid-column: 1 / -1; }
+    .tile:not(.on) .obs { display: none; }
+    .tuner { order: 5; padding: 4px 16px 32px; }
+    .tune-group { margin: 20px 0 10px; font-size: 13px; }
     .tune + .tune { margin-top: 18px; }
-    .tune label, .tune output { font-size: 15px; }
+    .tune-head, .tune output { font-size: 15px; }
     .tune input { height: 28px; }
-    .tune .small { font-size: 13px; margin-top: 2px; }
+    .live .btn { padding: 12px; font-size: 15px; }
+    .quiet, #chips button { padding: 8px 10px; font-size: 13.5px; }
   }
+  @media (prefers-reduced-motion: reduce) { .live *, html.live { animation: none !important; transition: none !important; } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -167,46 +234,47 @@
 </div>
 {% else %}
 <div class="console">
-  <header class="bar">
-    <a class="brand" href="https://janetlee.me/passage/"><span class="mark" aria-hidden="true"></span>{{ app_name }}</a>
-    <div class="status" role="status">
-      <div class="state"><span class="dot" id="dot"></span><span id="state">Not sending</span></div>
-      <p id="detail">Nothing is being sent yet.</p>
+  <aside class="side">
+    <div class="top">
+      <a class="brand" href="https://janetlee.me/passage/"><span class="mark" aria-hidden="true"></span><b>{{ app_name }}</b></a>
+      <button class="quiet" popovertarget="links">Links</button>
+      <button class="quiet" popovertarget="tips">Tips</button>
     </div>
-    <div class="meter" aria-hidden="true"><i id="level"></i></div>
-    <div class="actions">
-      <button class="btn" id="mic">Use microphone</button>
-      <button class="btn alt" id="tab" hidden>Share tab audio</button>
-      <button class="btn stop" id="stop" hidden>Stop</button>
-      <button class="btn alt" id="end" hidden>End service</button>
-      <button class="btn alt" popovertarget="links">Links</button>
-      <button class="btn alt" popovertarget="tips">Tips</button>
-    </div>
-  </header>
-
-  {% if not browser_selected %}
-  <p class="notice">This server is set to use its own microphone, not this page.
-    To send audio from here, choose <b>browser</b> as the input on the <a href="/">control page</a>.</p>
-  {% endif %}
-
+    <section class="send" aria-label="Audio">
+      <div role="status">
+        <div class="state"><span class="dot" id="dot"></span><span id="state">Not sending</span></div>
+        <p id="detail">Nothing is being sent yet.</p>
+      </div>
+      <div class="meter" aria-hidden="true"><i id="level"></i></div>
+      <div class="send-buttons">
+        <button class="btn" id="mic">Use microphone</button>
+        <button class="btn alt" id="tab" hidden>Share tab audio</button>
+        <button class="btn stop" id="stop" hidden>Stop</button>
+        <button class="btn alt" id="end" hidden>End service</button>
+      </div>
+    </section>
+    <section class="tuner" aria-label="Tuning">
+      <div class="tuner-head">
+        <h2 class="title">Tuning</h2>
+        <button class="quiet" id="tune-reset" title="Changes apply straight away, for everyone. They also go back to the defaults when the server turns off." hidden>Reset</button>
+      </div>
+      <p class="err" id="tune-error" role="alert" hidden></p>
+      <div id="tuning"></div>
+    </section>
+  </aside>
   <main class="stage" aria-label="Live words in each language">
+    {% if not browser_selected %}
+    <p class="notice">This server is set to use its own microphone, not this page.
+      To send audio from here, choose <b>browser</b> as the input on the <a href="/">control page</a>.</p>
+    {% endif %}
     <div class="stage-head">
       <div id="chips" role="group" aria-label="Languages to show"></div>
       <span id="feed-state">Connecting…</span>
     </div>
     <div id="tiles"></div>
   </main>
-
-  <section class="tuner" aria-label="Tuning">
-    <div class="tuner-head">
-      <h2>Tuning</h2>
-      <p id="tune-help"></p>
-      <p class="err" id="tune-error" role="alert" hidden></p>
-      <button class="btn alt" id="tune-reset" hidden>Reset to defaults</button>
-    </div>
-    <div id="tuning"></div>
-  </section>
 </div>
+<div id="tune-help" aria-hidden="true"></div>
 
 <div class="card pop" id="links" popover>
   <h2>Links to share</h2>
@@ -224,7 +292,8 @@
     <li>Plug this device into the sound desk's output if you can. A microphone in the room works too, but sounds worse.</li>
     <li>Keep this page open and the device awake and plugged in. Closing it stops the translation.</li>
     <li>Click a language's words to put that language on the OBS captions. Listeners' phones aren't affected.</li>
-    <li>The buttons above the words show or hide a language on this screen only.</li>
+    <li>The names above the words show or hide a language on this screen only.</li>
+    <li>Point at a tuning setting's name to see what it does. Changes apply straight away, for everyone, and go back to the defaults when the server turns off.</li>
   </ol>
 </div>
 {% endif %}
@@ -358,10 +427,7 @@ function stop() {
 // Tuning. The sliders are built from what the server says it can change
 // (config.TUNABLE), so a setting added there shows up here by itself.
 let tunable = {};
-const TUNE_NOTE = "Changes apply straight away, for everyone. They go back to the defaults when the server turns off.";
-$("tune-help").textContent = TUNE_NOTE;
-$("tuning").addEventListener("pointerleave", () => { $("tune-help").textContent = TUNE_NOTE; });
-function tuneError(text) { $("tune-error").textContent = text; $("tune-error").hidden = !text; $("tune-help").hidden = !!text; }
+function tuneError(text) { $("tune-error").textContent = text; $("tune-error").hidden = !text; }
 
 function buildTuning() {
   const groups = new Map();
@@ -374,7 +440,6 @@ function buildTuning() {
     const section = document.createElement("section");
     const h = document.createElement("h3"); h.className = "tune-group"; h.textContent = title;
     const list = document.createElement("div"); list.className = "tune-rows"; list.append(...rows);
-    section.style.setProperty("--n", Math.ceil(rows.length / 2));
     section.append(h, list);
     return section;
   }));
@@ -392,6 +457,7 @@ function tuneRow(name, s) {
   const paint = () => {
     value.textContent = Number(input.value).toFixed(places) + (s.unit ? " " + s.unit : "");
     input.setAttribute("aria-valuetext", value.textContent);
+    input.style.setProperty("--p", (input.value - s.min) / (s.max - s.min) * 100 + "%");
   };
   input.addEventListener("input", paint);
   input.addEventListener("change", async () => {
@@ -404,8 +470,18 @@ function tuneRow(name, s) {
     const help = document.createElement("p"); help.className = "small"; help.id = "h-" + name; help.textContent = s.help;
     input.setAttribute("aria-describedby", help.id); row.append(help);
   }
-  const explain = () => { $("tune-help").textContent = s.help || TUNE_NOTE; };
-  row.addEventListener("pointerenter", explain); row.addEventListener("focusin", explain);
+  // Help floats beside the setting: on its name, or when tabbed to. Not while
+  // dragging, when the words are what the host wants to watch.
+  const tip = $("tune-help"), hide = () => tip.classList.remove("show");
+  const explain = () => {
+    if (!s.help) return;
+    tip.textContent = s.help; tip.classList.add("show");
+    const at = row.getBoundingClientRect();
+    tip.style.top = Math.max(8, Math.min(at.top - 8, innerHeight - tip.offsetHeight - 8)) + "px";
+  };
+  head.addEventListener("pointerenter", explain); head.addEventListener("pointerleave", hide);
+  input.addEventListener("focus", () => { if (input.matches(":focus-visible")) explain(); });
+  input.addEventListener("blur", hide); input.addEventListener("pointerdown", hide);
   return row;
 }
 
@@ -463,15 +539,12 @@ function buildTiles() {
     };
     return b;
   }));
-  // Up to five fit side by side. Beyond that, two rows, with the English
-  // running the full height beside them.
-  const tall = shown.length > 5 && shown.includes("Source");
-  const cols = shown.length <= 5 ? shown.length : Math.ceil((shown.length - tall) / 2) + tall;
-  $("tiles").style.setProperty("--cols", cols);
-  $("tiles").style.setProperty("--rows", tall ? 2 : 1);
+  // One to three stand side by side, tall like the overlay itself; more wrap.
+  $("tiles").style.setProperty("--cols", shown.length === 4 ? 2 : Math.min(shown.length, 3));
+  $("tiles").classList.toggle("few", shown.length <= 3);
   $("tiles").replaceChildren(...shown.map((name) => {
     const tile = document.createElement("div");
-    tile.className = "tile" + (tall && name === "Source" ? " tall" : "");
+    tile.className = "tile";
     tile.dataset.name = name; tile.style.setProperty("--c", color(name));
     const words = document.createElement("div");
     words.className = "words"; words.dir = "auto"; words.lang = LANG[name]?.code || "";
@@ -480,7 +553,8 @@ function buildTiles() {
     b.type = "button"; b.title = `Show ${label(name)} on the OBS captions`;
     const n = document.createElement("span"); n.textContent = label(name);
     const obs = document.createElement("span"); obs.className = "obs";
-    b.append(n, obs); tile.append(words, b);
+    const frame = document.createElement("div"); frame.className = "frame"; frame.append(words);
+    b.append(n, obs); tile.append(frame, b);
     tile.onclick = () => { if (!String(getSelection())) putOnObs(name); };
     return tile;
   }));
@@ -489,27 +563,29 @@ function buildTiles() {
 const color = (name) => LANG[name]?.color || "#8E9AAF";
 const label = (name) => name === "Source" ? "English (heard)" : name;
 
-function paintWords() {
+function paintWords(arrived) {
   for (const tile of $("tiles").children) {
     const box = tile.querySelector(".words"), name = tile.dataset.name;
     const list = box.firstElementChild, before = list.offsetHeight, at = box.scrollTop;
     list.replaceChildren(...feed.lines
       .map((l) => name === "Source" ? l.source : (l.translations || {})[name]).filter(Boolean)
       .map((text) => { const p = document.createElement("p"); p.dir = "auto"; p.textContent = text; return p; }));
+    if (arrived) list.lastElementChild?.classList.add("new");
     // Follow new words, unless the host has scrolled up to read back.
     box.scrollTop = at > -40 ? 0 : at - (list.offsetHeight - before);
   }
 }
 
 function paintActive() {
-  // On the chip too, so a hidden language can't be on OBS unnoticed.
+  // On the chip too, so a hidden language isn't on OBS unnoticed.
   feed.languages.forEach((name, i) => {
-    $("chips").children[i].textContent = label(name) + (name === feed.active ? " · on OBS" : "");
+    const lost = name === feed.active && hiddenLangs.has(name);
+    $("chips").children[i].textContent = label(name) + (lost ? " · on OBS" : "");
   });
+  if (feed.active) document.documentElement.style.setProperty("--accent", color(feed.active));
   for (const tile of $("tiles").children) {
     const on = tile.dataset.name === feed.active;
     tile.classList.toggle("on", on);
-    tile.querySelector(".obs").textContent = on ? "On OBS" : "";
     tile.querySelector("button").setAttribute("aria-pressed", String(on));
   }
 }
@@ -530,9 +606,10 @@ async function pollWords() {
     const next = await res.json();
     const rebuilt = next.languages.join("|") !== feed.languages.join("|");
     const changed = next.revision !== feedRevision;
+    const arrived = next.lines.at(-1)?.id !== feed.lines.at(-1)?.id;
     feed = next; feedRevision = next.revision;
     if (rebuilt) buildTiles();
-    else if (changed) { paintWords(); paintActive(); }
+    else if (changed) { paintWords(arrived); paintActive(); }
     const last = next.lines[next.lines.length - 1];
     $("feed-state").textContent = last ? `Last line ${last.time}` : "Waiting for speech";
   } catch (e) {
