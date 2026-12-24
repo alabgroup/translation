@@ -99,7 +99,7 @@ a laptop at the sound desk, a phone, or a Chrome tab playing a recording.
 2. Choose the audio input (a sound desk, microphone or virtual device) and
    press **Use this input** (or **Share tab audio** on desktop Chrome/Edge).
    Keep the page open. It shows the words going out in every language; click
-   one to put that language on the OBS captions.
+   one to show it on screen, as the captions on the video stream (OBS).
 3. Listeners open janetlee.me/passage. OBS uses `<front address>/display/active`.
 4. Press **Stop** when it ends. The server shuts itself down 15 minutes after
    the audio stops, so a forgotten Stop costs little.

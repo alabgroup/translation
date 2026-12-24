@@ -143,7 +143,18 @@
   #feed-state { color: var(--label-3); font-size: 12px; white-space: nowrap; }
   .notice { margin: 0; font-size: 13px; color: var(--warn); }
 
-  #tiles { flex: 1; min-height: 0; display: grid; gap: 13px 14px; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .tiles-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+  /* Until the server is ready: say so over the words, and grey the level
+     meter, which would otherwise look like audio getting through. */
+  #warming { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    text-align: center; padding: 24px; }
+  #warming b { font-size: 22px; font-weight: 620; letter-spacing: -.015em; }
+  #warming span { color: var(--label-2); font-size: 14.5px; max-width: 30em; text-wrap: balance; }
+  .starting #tiles { opacity: .4; pointer-events: none; }
+  .starting .words > div { visibility: hidden; }
+  .starting .meter i { filter: grayscale(1) brightness(.55); }
+  .live .btn:disabled { opacity: .45; cursor: default; filter: none; }
+  #tiles { transition: opacity 400ms ease; flex: 1; min-width: 0; min-height: 0; display: grid; gap: 13px 14px; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
   .tile { display: flex; flex-direction: column; min-height: 0; min-width: 0; cursor: pointer; container-type: inline-size; }
   .frame { flex: 1; min-height: 0; display: flex; border-radius: 12px; overflow: hidden; background: #000;
     box-shadow: 0 0 0 1px var(--line), 0 10px 26px rgba(0,0,0,.45); transition: box-shadow 300ms ease, transform 300ms ease; }
@@ -163,10 +174,10 @@
   .tile button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 8px 2px 0; font-size: 12px; font-weight: 560; line-height: 1.3; border-radius: 4px; }
   .tile button::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
   .obs { margin-left: auto; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--label-3); }
-  .tile .obs::after { content: "Put on OBS"; opacity: 0; transition: opacity 160ms ease; }
+  .tile .obs::after { content: "Show on screen"; opacity: 0; transition: opacity 160ms ease; }
   .tile:hover .obs::after, .tile button:focus-visible .obs::after { opacity: 1; }
   .tile.on .obs { color: var(--c); }
-  .tile.on .obs::after { content: "On OBS"; opacity: 1; }
+  .tile.on .obs::after { content: "On screen"; opacity: 1; }
 
   .live .pop { margin: auto; width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; color: var(--label);
     background: var(--surface); border-color: var(--line); box-shadow: 0 24px 80px rgba(0,0,0,.6); }
@@ -279,7 +290,13 @@
       <div id="chips" role="group" aria-label="Languages to show"></div>
       <span id="feed-state">Connecting…</span>
     </div>
-    <div id="tiles"></div>
+    <div class="tiles-wrap">
+      <div id="tiles"></div>
+      <div id="warming" role="status" hidden>
+        <b>The server is still starting</b>
+        <span>No audio is coming in yet, so nothing said now will be translated.</span>
+      </div>
+    </div>
   </main>
 </div>
 <div id="tune-help" aria-hidden="true"></div>
@@ -300,7 +317,7 @@
     <li>Plug this device into the sound desk's output if you can, and choose it in the input list. A microphone in the room works too, but sounds worse.</li>
     <li>The list has every input this computer has, including virtual ones such as BlackHole or NDI. You can change it while live.</li>
     <li>Keep this page open and the device awake and plugged in. Closing it stops the translation.</li>
-    <li>Click a language's words to put that language on the OBS captions. Listeners' phones aren't affected.</li>
+    <li>Click a language's words to show it on screen: it becomes the captions on the video stream (OBS), one language at a time. Listeners' phones aren't affected.</li>
     <li>The names above the words show or hide a language on this screen only.</li>
     <li>Point at a tuning setting's name to see what it does. Changes apply straight away, for everyone, and go back to the defaults when the server turns off.</li>
   </ol>
@@ -347,6 +364,30 @@ function setState(text, kind, detail) {
   if (detail !== undefined) $("detail").textContent = detail;
 }
 
+// Whether the server can take audio yet: null until it has answered.
+let ready = null;
+function setReady(now) {
+  if (now === ready) return;
+  const wasStarting = ready === false;
+  ready = now;
+  document.documentElement.classList.toggle("starting", !ready);
+  $("warming").hidden = ready;
+  $("mic").disabled = $("tab").disabled = !ready;
+  if (!stream && (wasStarting || !ready)) showReady();
+}
+function showReady() {
+  if (ready) setState("Ready for audio", "", "Choose an input and start when you like.");
+  else setState("Server is still starting", "warn", "Audio can't come in yet. You can start as soon as it's ready.");
+}
+async function pollReady() {
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    if (res.ok) setReady(!!(await res.json()).ready);
+  } catch (e) {}                          // unreachable: the feed line says so
+  setTimeout(pollReady, ready ? 5000 : 1500);
+}
+pollReady();
+
 async function begin(getStream) {
   try {
     stream = await getStream();
@@ -369,7 +410,7 @@ async function begin(getStream) {
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch (e) {}
   started = Date.now(); sentSeconds = 0; failures = 0;
   $("mic").hidden = true; $("tab").hidden = true; $("stop").hidden = false;
-  setState("Connecting…", "warn", "Waking the server. The first start can take a minute or two.");
+  setState("Connecting…", "warn", "Audio isn't going through yet.");
 }
 
 function onSamples(f32) {
@@ -400,10 +441,13 @@ async function flush() {
                                              headers: { "Content-Type": "application/octet-stream" } });
     if (res.status === 204) {
       sentSeconds += body.length / RATE; failures = 0;
+      setReady(true);
       const mins = Math.floor((Date.now() - started) / 60000);
       setState("Live: sending audio", "on", `Listeners can tune in now. Running for ${mins} min.`);
     } else if (res.status === 503) {
-      setState("Connecting…", "warn", "The server is still loading. Audio will start flowing in a moment.");
+      const off = (await res.json().catch(() => ({}))).error === "no service running";
+      if (off) setState("The service has ended", "bad", "The server is off, so no audio is going through. Press Stop, reload this page and start again.");
+      else { setReady(false); setState("Server is still starting", "warn", "Your audio isn't going through yet. Keep this page open: it starts by itself."); }
       await new Promise((r) => setTimeout(r, 1000));
     } else {
       const info = await res.json().catch(() => ({}));
@@ -416,7 +460,7 @@ async function flush() {
     failures++;
     setState(failures > 8 ? "Can't reach the server" : "Connecting…", failures > 8 ? "bad" : "warn",
              failures > 8 ? "Check this device's internet connection. It keeps retrying." :
-                            "Waking the server. The first start can take a minute or two.");
+                            "Audio isn't going through yet. Trying to reach the server.");
     await new Promise((r) => setTimeout(r, 1000));
   } finally {
     inFlight = false;
@@ -431,6 +475,7 @@ function stop() {
   $("level").style.width = "0";
   $("mic").hidden = false; $("tab").hidden = !navigator.mediaDevices?.getDisplayMedia; $("stop").hidden = true;
   setState("Not sending", "", "Stopped. Listeners will see that the service has ended.");
+  if (ready === false) showReady();
 }
 
 // Tuning. The sliders are built from what the server says it can change
@@ -559,7 +604,7 @@ function buildTiles() {
     words.className = "words"; words.dir = "auto"; words.lang = LANG[name]?.code || "";
     words.append(document.createElement("div"));
     const b = document.createElement("button");
-    b.type = "button"; b.title = `Show ${label(name)} on the OBS captions`;
+    b.type = "button"; b.title = `Make ${label(name)} the captions on the video stream (OBS)`;
     const n = document.createElement("span"); n.textContent = label(name);
     const obs = document.createElement("span"); obs.className = "obs";
     const frame = document.createElement("div"); frame.className = "frame"; frame.append(words);
@@ -586,10 +631,10 @@ function paintWords(arrived) {
 }
 
 function paintActive() {
-  // On the chip too, so a hidden language isn't on OBS unnoticed.
+  // On the chip too, so a hidden language isn't on screen unnoticed.
   feed.languages.forEach((name, i) => {
     const lost = name === feed.active && hiddenLangs.has(name);
-    $("chips").children[i].textContent = label(name) + (lost ? " · on OBS" : "");
+    $("chips").children[i].textContent = label(name) + (lost ? " · on screen" : "");
   });
   if (feed.active) document.documentElement.style.setProperty("--accent", color(feed.active));
   for (const tile of $("tiles").children) {
@@ -605,7 +650,7 @@ async function putOnObs(name) {
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: name }) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     feed.active = (await res.json()).active; paintActive();
-  } catch (e) { $("feed-state").textContent = `Couldn't switch OBS to ${label(name)}`; }
+  } catch (e) { $("feed-state").textContent = `Couldn't put ${label(name)} on screen`; }
 }
 
 async function pollWords() {

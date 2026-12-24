@@ -437,7 +437,7 @@ form{{margin-top:clamp(24px,5vh,44px)}}
 <body>{_BRAND}<div class="w">
 <div id="word" aria-hidden="true" lang="en">Welcome</div>
 <h1 id="step" role="status">{STAGES[0][0]}</h1>
-<p id="lead">This usually takes a minute or two. The console opens by itself.</p>
+<p id="lead">Audio can't come in yet. This usually takes a minute or two, then the console opens by itself.</p>
 <div class="bar" id="bar" role="progressbar" aria-label="Starting" aria-valuemin="0" aria-valuemax="{len(STAGES)}">{segments}</div>
 <div class="meta"><span id="count"></span><span id="t">0:00</span></div>
 <form method="post" action="/end"><button class="quiet" id="cancel">Cancel</button></form>
@@ -462,7 +462,7 @@ function paint() {{
     : failed ? 'It stopped while loading. Go back and start it again.'
     : misses > 3 ? "Can't reach the server. Check this device's internet connection. It keeps trying."
     : s > 240 ? 'This is taking longer than usual. It keeps trying; if nothing changes in a few minutes, cancel and start again.'
-    : 'This usually takes a minute or two. The console opens by itself.';
+    : "Audio can't come in yet. This usually takes a minute or two, then the console opens by itself.";
 }}
 
 async function poll() {{

@@ -147,12 +147,12 @@ TUNABLE = {
         help="An unfinished sentence goes out anyway after this long. Shorter is "
              "quicker but translates more half sentences."),
     "VISIBLE_LINES": dict(
-        group="OBS captions", label="Lines on the overlay", unit="", min=1, max=12, step=1),
+        group="On-screen captions (OBS)", label="Lines on the overlay", unit="", min=1, max=12, step=1),
     "CLEAR_SUBTITLES_AFTER_SECONDS": dict(
-        group="OBS captions", label="Clear overlay after silence", unit="s", min=0, max=300, step=5,
+        group="On-screen captions (OBS)", label="Clear overlay after silence", unit="s", min=0, max=300, step=5,
         help="Fades out after this long with no speech. 0 never clears."),
     "FONT_SIZE_VH": dict(
-        group="OBS captions", label="Text size", unit="vh", min=1.5, max=8.0, step=0.1),
+        group="On-screen captions (OBS)", label="Text size", unit="vh", min=1.5, max=8.0, step=0.1),
 }
 
 # --- Translation corrections ---
