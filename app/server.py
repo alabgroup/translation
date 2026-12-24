@@ -101,7 +101,15 @@ def host():
     return render_template("host.html", authed=is_host(), wrong=wrong,
                            app_name=config.APP_NAME,
                            direct=[*config.TARGET_LANGS.items(), *((n, d[2]) for n, d in config.DERIVED_LANGS.items())],
+                           langs=_language_info(),
                            browser_selected=audio.input_state()["device"] == audio.BROWSER)
+
+
+def _language_info():
+    """Colour and language code per language, for the host page's live words."""
+    codes = {"Source": config.SOURCE_LANG, **config.TARGET_LANGS,
+             **{name: made[2] for name, made in config.DERIVED_LANGS.items()}}
+    return {name: {"color": color, "code": codes.get(name, "")} for name, color in _colors().items()}
 
 
 @app.route("/api/ingest", methods=["POST"])

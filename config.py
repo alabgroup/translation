@@ -134,7 +134,7 @@ TUNABLE = {
         group="What counts as speech", label="Shortest phrase kept", unit="s", min=0.2, max=3.0, step=0.1,
         help="Lower this to catch short responses like 'Amen'."),
     "MAX_UTTERANCE_SECONDS": dict(
-        group="Where lines are cut", label="Longest phrase before a forced cut", unit="s", min=3, max=30, step=1,
+        group="Where lines are cut", label="Longest phrase before a cut", unit="s", min=3, max=30, step=1,
         help="Caps the delay for a speaker who never pauses. On a real sermon, "
              "8 s gave lines of about 26 words and 12 s about 36."),
     "MAX_MERGED_WORDS": dict(
@@ -143,7 +143,7 @@ TUNABLE = {
              "reaches this many words, then sent as it is. No words are dropped. Checked as each "
              "phrase arrives, so a line can run over."),
     "MAX_HOLD_SECONDS": dict(
-        group="Where lines are cut", label="Longest wait for a sentence to finish", unit="s", min=1, max=20, step=0.5,
+        group="Where lines are cut", label="Longest wait to finish", unit="s", min=1, max=20, step=0.5,
         help="An unfinished sentence goes out anyway after this long. Shorter is "
              "quicker but translates more half sentences."),
     "VISIBLE_LINES": dict(

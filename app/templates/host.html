@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <title>{{ app_name }} · Host</title>
+<link rel="stylesheet" href="/static/fonts/lora.css">
 <style>
   /* The same tokens as janetlee.me/passage. */
   :root { color-scheme: light;
@@ -69,76 +70,164 @@
   ul.links .copied code::after { content: "  ✓ copied"; color: var(--ok); font-family: -apple-system, sans-serif; font-weight: 600; }
   ol { padding-left: 20px; margin: 0; color: var(--label-2); }
   ol li { margin-bottom: 6px; }
-  .tune-group { font-size: 14px; font-weight: 650; color: var(--label-2); margin: 24px 0 12px; }
-  .tune + .tune { margin-top: 20px; }
-  .tune-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .tune label { font-weight: 600; font-size: 16px; }
-  .tune output { font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .tune input { width: 100%; height: 28px; margin: 4px 0 0; accent-color: var(--ok); cursor: pointer; }
-  .tune .small { margin-top: 2px; }
+  /* ---- Console: one laptop screen, no page scrolling ---- */
+  .console { display: flex; flex-direction: column; gap: 10px; padding: 13px 14px 12px; font-size: 14px; line-height: 1.4; }
+  .console .btn { width: auto; margin: 0; padding: 9px 14px; border-radius: 10px; font-size: 14px; white-space: nowrap; }
+  .console .btn:focus-visible { outline: 2px solid var(--ok); outline-offset: 2px; }
+  .bar { display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; }
+  .bar .brand { margin: 0; }
+  .status { flex: 1 1 220px; min-width: 0; }
+  .status .state { font-size: 15px; gap: 8px; }
+  .status p { margin: 0; color: var(--label-2); font-size: 13px; }
+  .bar .meter { width: 150px; margin: 0; flex: none; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .notice { margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--bad); }
+
+  .stage { background: #15161b; color: #f3f4f6; border-radius: 16px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .stage-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  #chips button { font-size: 13px; line-height: 1.3; padding: 4px 11px 4px 9px; border-radius: 99px; cursor: pointer;
+                  border: 1px solid #3a3e48; background: transparent; color: #9aa0ab; display: flex; align-items: center; gap: 7px; }
+  #chips button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--c); }
+  #chips button[aria-pressed=true] { background: #272b33; color: #f3f4f6; }
+  #chips button[aria-pressed=true]::before { background: var(--c); }
+  #chips button:focus-visible, .tile button:focus-visible { outline: 2px solid #5FB79A; outline-offset: 2px; }
+  #feed-state { color: #a5abb6; font-size: 13px; white-space: nowrap; }
+  #tiles { flex: 1; min-height: 0; display: grid; gap: 8px 10px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+           grid-auto-rows: minmax(0, 1fr); }
+  .tile { display: flex; flex-direction: column; min-height: 0; min-width: 0; cursor: pointer; container-type: inline-size; }
+  .tile.tall { grid-row: span var(--rows, 1); }
+  .words { flex: 1; min-height: 0; overflow-y: auto; background: #000; border-radius: 9px; border: 2px solid transparent;
+           padding: 10px 12px; display: flex; flex-direction: column-reverse; scrollbar-width: thin; scrollbar-color: #3a3e48 transparent;
+           font: 400 clamp(14px, 6.4cqw, 22px)/1.36 "Lora", Georgia, "Songti SC", "Noto Serif", serif; }
+  .words:hover { border-color: #3a3e48; }
+  /* column-reverse: the browser itself keeps the newest line in view through
+     resizes and font loading. scrollTop is 0 at the bottom, negative above. */
+  .tile.on .words { border-color: var(--c); }
+  .words p { margin: 0 0 .45em; color: #8b8f98; overflow-wrap: anywhere; }
+  .words p:last-child { margin-bottom: 0; color: #fff; font-weight: 700; }
+  .tile button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; padding: 3px 3px 0;
+                 font-size: 13px; font-weight: 600; color: #dfe2e7; border-radius: 4px; }
+  .tile .obs { color: var(--c); }
+
+  .tuner { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 8px 14px 10px; }
+  .tuner-head { display: flex; align-items: center; gap: 14px; min-height: 38px; }
+  .tuner-head h2 { font-size: 15px; margin: 0; }
+  .tuner-head p { flex: 1; margin: 0; font-size: 12.5px; line-height: 1.35; color: var(--label-2); }
+  .tuner-head p.err { color: var(--bad); }
+  .tuner-head .btn { padding: 6px 12px; font-size: 13px; }
+  .tune-group { font-size: 12px; font-weight: 600; color: var(--label-3); margin: 0 0 2px; }
+  .tune-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .tune label { font-weight: 600; font-size: 13px; }
+  .tune output { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tune input { display: block; width: 100%; height: 18px; margin: 0; accent-color: var(--ok); cursor: pointer; }
+
+  .pop { margin: auto; width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; color: var(--label); }
+  .pop::backdrop { background: rgba(0,0,0,.4); }
+
+  @media (min-width: 1000px) {
+    /* min-height: on an unusually short window, scroll rather than crush. */
+    .console { height: 100dvh; min-height: 540px; }
+    .stage { flex: 1; min-height: 0; }
+    #tuning { display: flex; gap: 26px; }
+    #tuning section { flex: var(--n) 1 0; min-width: 0; }
+    .tune-rows { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); grid-auto-columns: minmax(0, 1fr); gap: 5px 22px; }
+    /* Help shows in the panel's heading instead, for the setting in hand. */
+    .tune .small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+  @media (max-width: 999px) {
+    #tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 210px; }
+    .tile.tall { grid-row: auto; grid-column: 1 / -1; }
+    .bar .meter { width: 100%; order: 5; }
+    .stage-head, .tuner-head { flex-wrap: wrap; gap: 8px 14px; }
+    .stage-head { flex-direction: column-reverse; align-items: flex-start; }
+    .tuner-head h2 { flex: 1; }
+    .tuner-head p { flex: 1 0 100%; order: 3; }
+    .tune-group { margin: 18px 0 10px; font-size: 14px; }
+    .tune + .tune { margin-top: 18px; }
+    .tune label, .tune output { font-size: 15px; }
+    .tune input { height: 28px; }
+    .tune .small { font-size: 13px; margin-top: 2px; }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+{% if not authed %}
 <div class="wrap">
   <a class="brand" href="https://janetlee.me/passage/"><span class="mark" aria-hidden="true"></span>{{ app_name }}</a>
   <h1>Host a service</h1>
   <p class="sub">Send the speaker's audio from this device. Listeners open janetlee.me/passage.</p>
-
-{% if not authed %}
   <form class="card" method="post">
     <h2>Host PIN</h2>
     <input type="password" name="pin" inputmode="numeric" autocomplete="current-password" autofocus required>
     {% if wrong %}<p class="small err">That PIN didn't match. Try again.</p>{% endif %}
     <button class="btn" type="submit">Continue</button>
   </form>
+</div>
 {% else %}
+<div class="console">
+  <header class="bar">
+    <a class="brand" href="https://janetlee.me/passage/"><span class="mark" aria-hidden="true"></span>{{ app_name }}</a>
+    <div class="status" role="status">
+      <div class="state"><span class="dot" id="dot"></span><span id="state">Not sending</span></div>
+      <p id="detail">Nothing is being sent yet.</p>
+    </div>
+    <div class="meter" aria-hidden="true"><i id="level"></i></div>
+    <div class="actions">
+      <button class="btn" id="mic">Use microphone</button>
+      <button class="btn alt" id="tab" hidden>Share tab audio</button>
+      <button class="btn stop" id="stop" hidden>Stop</button>
+      <button class="btn alt" id="end" hidden>End service</button>
+      <button class="btn alt" popovertarget="links">Links</button>
+      <button class="btn alt" popovertarget="tips">Tips</button>
+    </div>
+  </header>
+
   {% if not browser_selected %}
-  <div class="card"><p class="small err">This server is set to use its own microphone, not this page.
-    To send audio from here, choose <b>browser</b> as the input on the <a href="/">control page</a>.</p></div>
+  <p class="notice">This server is set to use its own microphone, not this page.
+    To send audio from here, choose <b>browser</b> as the input on the <a href="/">control page</a>.</p>
   {% endif %}
 
-  <div class="card" id="panel">
-    <div class="state"><span class="dot" id="dot"></span><span id="state">Not sending</span></div>
-    <div class="meter"><i id="level"></i></div>
-    <p class="small" id="detail">Nothing is being sent yet.</p>
-    <div style="margin-top:16px">
-      <button class="btn" id="mic">Start with this device's microphone</button>
-      <button class="btn alt" id="tab" hidden>Share audio from a browser tab</button>
-      <button class="btn stop" id="stop" hidden>Stop</button>
-      <button class="btn alt" id="end" hidden>End the service and turn the server off</button>
+  <main class="stage" aria-label="Live words in each language">
+    <div class="stage-head">
+      <div id="chips" role="group" aria-label="Languages to show"></div>
+      <span id="feed-state">Connecting…</span>
     </div>
-  </div>
+    <div id="tiles"></div>
+  </main>
 
-  <div class="card">
-    <h2>Tuning</h2>
-    <p class="small">Changes apply straight away, for everyone. They go back to the defaults when the server turns off.</p>
-    <p class="small err" id="tune-error" role="alert" hidden></p>
+  <section class="tuner" aria-label="Tuning">
+    <div class="tuner-head">
+      <h2>Tuning</h2>
+      <p id="tune-help"></p>
+      <p class="err" id="tune-error" role="alert" hidden></p>
+      <button class="btn alt" id="tune-reset" hidden>Reset to defaults</button>
+    </div>
     <div id="tuning"></div>
-    <button class="btn alt" id="tune-reset" style="margin-top:22px" hidden>Reset to defaults</button>
-  </div>
-
-  <div class="card">
-    <h2>Before you start</h2>
-    <ol>
-      <li>Plug this device into the sound desk's output if you can. A microphone in the room works too, but sounds worse.</li>
-      <li>Keep this page open and the device awake and plugged in. Closing it stops the translation.</li>
-      <li>Starting the first time after a while takes a minute or two while the server wakes up.</li>
-    </ol>
-  </div>
-
-  <div class="card">
-    <h2>Links to share</h2>
-    <p class="small" style="margin:-4px 0 12px">Tap one to copy it.</p>
-    <ul class="links">
-      <li><button type="button"><span class="n">Every language</span><code>janetlee.me/passage</code></button></li>
-      {% for name, code in direct %}<li><button type="button"><span class="n">{{ name }}</span><code>janetlee.me/passage/{{ code }}</code></button></li>{% endfor %}
-      <li><button type="button"><span class="n">OBS captions</span><code class="u" data-p="/display/active"></code></button></li>
-      <li><button type="button"><span class="n">Control page</span><code class="u" data-p="/"></code></button></li>
-    </ul>
-  </div>
-{% endif %}
+  </section>
 </div>
+
+<div class="card pop" id="links" popover>
+  <h2>Links to share</h2>
+  <p class="small" style="margin:-4px 0 12px">Tap one to copy it.</p>
+  <ul class="links">
+    <li><button type="button"><span class="n">Every language</span><code>janetlee.me/passage</code></button></li>
+    {% for name, code in direct %}<li><button type="button"><span class="n">{{ name }}</span><code>janetlee.me/passage/{{ code }}</code></button></li>{% endfor %}
+    <li><button type="button"><span class="n">OBS captions</span><code class="u" data-p="/display/active"></code></button></li>
+    <li><button type="button"><span class="n">Control page</span><code class="u" data-p="/"></code></button></li>
+  </ul>
+</div>
+<div class="card pop" id="tips" popover>
+  <h2>Tips</h2>
+  <ol>
+    <li>Plug this device into the sound desk's output if you can. A microphone in the room works too, but sounds worse.</li>
+    <li>Keep this page open and the device awake and plugged in. Closing it stops the translation.</li>
+    <li>Click a language's words to put that language on the OBS captions. Listeners' phones aren't affected.</li>
+    <li>The buttons above the words show or hide a language on this screen only.</li>
+  </ol>
+</div>
+{% endif %}
 
 {% if authed %}
 <script>
@@ -269,7 +358,10 @@ function stop() {
 // Tuning. The sliders are built from what the server says it can change
 // (config.TUNABLE), so a setting added there shows up here by itself.
 let tunable = {};
-function tuneError(text) { $("tune-error").textContent = text; $("tune-error").hidden = !text; }
+const TUNE_NOTE = "Changes apply straight away, for everyone. They go back to the defaults when the server turns off.";
+$("tune-help").textContent = TUNE_NOTE;
+$("tuning").addEventListener("pointerleave", () => { $("tune-help").textContent = TUNE_NOTE; });
+function tuneError(text) { $("tune-error").textContent = text; $("tune-error").hidden = !text; $("tune-help").hidden = !!text; }
 
 function buildTuning() {
   const groups = new Map();
@@ -281,7 +373,9 @@ function buildTuning() {
   $("tuning").replaceChildren(...[...groups].map(([title, rows]) => {
     const section = document.createElement("section");
     const h = document.createElement("h3"); h.className = "tune-group"; h.textContent = title;
-    section.append(h, ...rows);
+    const list = document.createElement("div"); list.className = "tune-rows"; list.append(...rows);
+    section.style.setProperty("--n", Math.ceil(rows.length / 2));
+    section.append(h, list);
     return section;
   }));
   $("tune-reset").hidden = false;
@@ -310,6 +404,8 @@ function tuneRow(name, s) {
     const help = document.createElement("p"); help.className = "small"; help.id = "h-" + name; help.textContent = s.help;
     input.setAttribute("aria-describedby", help.id); row.append(help);
   }
+  const explain = () => { $("tune-help").textContent = s.help || TUNE_NOTE; };
+  row.addEventListener("pointerenter", explain); row.addEventListener("focusin", explain);
   return row;
 }
 
@@ -345,6 +441,106 @@ $("tune-reset").onclick = async () => {
   if (await saveTuning(defaults)) buildTuning();
 };
 loadTuning();
+
+// Live words: what is going out in each language, from the same feed as the
+// OBS overlay. Clicking a language's words puts it on that overlay.
+const LANG = {{ langs | tojson }};       // name -> {color, code}
+let feed = { languages: [], lines: [], active: null }, feedRevision = null, hiddenLangs = new Set();
+try { hiddenLangs = new Set(JSON.parse(localStorage.getItem("passage-hidden") || "[]")); } catch (e) {}
+
+function buildTiles() {
+  const shown = feed.languages.filter((n) => !hiddenLangs.has(n));
+  $("chips").replaceChildren(...feed.languages.map((name) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label(name); b.style.setProperty("--c", color(name));
+    b.setAttribute("aria-pressed", String(!hiddenLangs.has(name)));
+    b.onclick = () => {
+      if (hiddenLangs.has(name)) hiddenLangs.delete(name);
+      else if (shown.length > 1) hiddenLangs.add(name);     // always leave one
+      try { localStorage.setItem("passage-hidden", JSON.stringify([...hiddenLangs])); } catch (e) {}
+      const at = feed.languages.indexOf(name);
+      buildTiles(); $("chips").children[at].focus();
+    };
+    return b;
+  }));
+  // Up to five fit side by side. Beyond that, two rows, with the English
+  // running the full height beside them.
+  const tall = shown.length > 5 && shown.includes("Source");
+  const cols = shown.length <= 5 ? shown.length : Math.ceil((shown.length - tall) / 2) + tall;
+  $("tiles").style.setProperty("--cols", cols);
+  $("tiles").style.setProperty("--rows", tall ? 2 : 1);
+  $("tiles").replaceChildren(...shown.map((name) => {
+    const tile = document.createElement("div");
+    tile.className = "tile" + (tall && name === "Source" ? " tall" : "");
+    tile.dataset.name = name; tile.style.setProperty("--c", color(name));
+    const words = document.createElement("div");
+    words.className = "words"; words.dir = "auto"; words.lang = LANG[name]?.code || "";
+    words.append(document.createElement("div"));
+    const b = document.createElement("button");
+    b.type = "button"; b.title = `Show ${label(name)} on the OBS captions`;
+    const n = document.createElement("span"); n.textContent = label(name);
+    const obs = document.createElement("span"); obs.className = "obs";
+    b.append(n, obs); tile.append(words, b);
+    tile.onclick = () => { if (!String(getSelection())) putOnObs(name); };
+    return tile;
+  }));
+  paintWords(); paintActive();
+}
+const color = (name) => LANG[name]?.color || "#8E9AAF";
+const label = (name) => name === "Source" ? "English (heard)" : name;
+
+function paintWords() {
+  for (const tile of $("tiles").children) {
+    const box = tile.querySelector(".words"), name = tile.dataset.name;
+    const list = box.firstElementChild, before = list.offsetHeight, at = box.scrollTop;
+    list.replaceChildren(...feed.lines
+      .map((l) => name === "Source" ? l.source : (l.translations || {})[name]).filter(Boolean)
+      .map((text) => { const p = document.createElement("p"); p.dir = "auto"; p.textContent = text; return p; }));
+    // Follow new words, unless the host has scrolled up to read back.
+    box.scrollTop = at > -40 ? 0 : at - (list.offsetHeight - before);
+  }
+}
+
+function paintActive() {
+  // On the chip too, so a hidden language can't be on OBS unnoticed.
+  feed.languages.forEach((name, i) => {
+    $("chips").children[i].textContent = label(name) + (name === feed.active ? " · on OBS" : "");
+  });
+  for (const tile of $("tiles").children) {
+    const on = tile.dataset.name === feed.active;
+    tile.classList.toggle("on", on);
+    tile.querySelector(".obs").textContent = on ? "On OBS" : "";
+    tile.querySelector("button").setAttribute("aria-pressed", String(on));
+  }
+}
+
+async function putOnObs(name) {
+  try {
+    const res = await fetch("/api/active", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: name }) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    feed.active = (await res.json()).active; paintActive();
+  } catch (e) { $("feed-state").textContent = `Couldn't switch OBS to ${label(name)}`; }
+}
+
+async function pollWords() {
+  try {
+    const res = await fetch("/api/lines", { cache: "no-store", credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const next = await res.json();
+    const rebuilt = next.languages.join("|") !== feed.languages.join("|");
+    const changed = next.revision !== feedRevision;
+    feed = next; feedRevision = next.revision;
+    if (rebuilt) buildTiles();
+    else if (changed) { paintWords(); paintActive(); }
+    const last = next.lines[next.lines.length - 1];
+    $("feed-state").textContent = last ? `Last line ${last.time}` : "Waiting for speech";
+  } catch (e) {
+    $("feed-state").textContent = "Lost the server. Retrying…";
+  }
+  setTimeout(pollWords, 500);
+}
+pollWords();
 
 const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 $("mic").onclick = () => begin(() => navigator.mediaDevices.getUserMedia({ audio: raw }));
