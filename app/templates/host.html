@@ -1,28 +1,43 @@
 <!doctype html>
-<html lang="en">
+<html lang="en"{% if authed %} class="live"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <title>{{ app_name }} · Host</title>
+<link rel="stylesheet" href="/static/fonts/lora.css">
 <style>
-  :root { color-scheme: light dark;
+  /* The same tokens as janetlee.me/passage. */
+  :root { color-scheme: light;
     --canvas: #f7f6f3; --surface: #fff; --surface-2: #f0eee9; --line: #e5e2dc;
-    --label: #16181c; --label-2: #4f555e; --ok: #3E9C7D; --warn: #C8653A; --bad: #C0392B; }
-  @media (prefers-color-scheme: dark) { :root {
+    --label: #16181c; --label-2: #4f555e; --label-3: #6f747d; --ok: #3E9C7D; --warn: #B8572C; --bad: #B83A2E;
+    --shadow: 0 1px 2px rgba(22,24,28,.04), 0 8px 24px rgba(22,24,28,.06); }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark;
     --canvas: #15171b; --surface: #1d2026; --surface-2: #272b33; --line: #2e323a;
-    --label: #f3f4f6; --label-2: #b6bcc6; --ok: #5FB79A; --warn: #E8875A; --bad: #E06C5F; } }
+    --label: #f3f4f6; --label-2: #b6bcc6; --label-3: #8a909b; --ok: #5FB79A; --warn: #E8875A; --bad: #E06C5F;
+    --shadow: 0 1px 2px rgba(0,0,0,.2); } }
+  /* Brand signature: the logo's gradient as a hairline along the top. */
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 10;
+                 background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); pointer-events: none; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--canvas); color: var(--label);
-         font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  .wrap { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 6px; }
+  body { margin: 0; color: var(--label); -webkit-font-smoothing: antialiased;
+         font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         background: radial-gradient(40rem 22rem at 10% -6rem, rgba(95,183,154,.14), transparent 70%),
+                     radial-gradient(36rem 20rem at 95% -6rem, rgba(232,135,90,.11), transparent 70%), var(--canvas); }
+  .wrap { max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 22px) 20px 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px;
+           color: var(--label); text-decoration: none; margin-bottom: 36px; }
+  .mark { width: 28px; height: 28px; border-radius: 8px; flex: none;
+          background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); }
+  h1 { font-size: clamp(30px, 8vw, 38px); line-height: 1.1; letter-spacing: -0.025em; margin: 0 0 8px; font-weight: 750; }
   .sub { color: var(--label-2); margin: 0 0 24px; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px;
+          margin-bottom: 16px; box-shadow: var(--shadow); }
   .card h2 { font-size: 18px; margin: 0 0 10px; }
   button, input { font: inherit; }
-  .btn { display: block; width: 100%; padding: 16px; border-radius: 14px; border: 0; cursor: pointer;
+  .btn:active { transform: scale(.985); }
+  .btn { transition: transform 120ms ease; display: block; width: 100%; padding: 16px; border-radius: 14px; border: 0; cursor: pointer;
          background: var(--label); color: var(--canvas); font-weight: 650; font-size: 18px; }
   .btn.alt { background: var(--surface-2); color: var(--label); margin-top: 10px; }
   .btn.stop { background: var(--bad); color: #fff; }
@@ -33,76 +48,294 @@
   .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--label-2); flex: none; }
   .dot.on { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
   .meter { height: 10px; border-radius: 6px; background: var(--surface-2); overflow: hidden; margin: 14px 0 6px; }
-  .meter i { display: block; height: 100%; width: 0; background: var(--ok); transition: width 80ms linear; }
+  /* Level meter: the logo's gradient, laid across the full width and revealed
+     as the level rises, so loud audio shows amber and then coral. */
+  .meter { position: relative; }
+  .meter i { display: block; height: 100%; width: 0; transition: width 80ms linear;
+             background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); background-size: 100cqw 100%; }
+  .meter { container-type: inline-size; }
   .small { color: var(--label-2); font-size: 15px; margin: 6px 0 0; }
   .err { color: var(--bad); }
-  ul.links { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-  ul.links li { display: flex; justify-content: space-between; gap: 12px; align-items: center;
-                padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 15px; }
-  ul.links code { overflow-wrap: anywhere; }
+  a { color: inherit; }
+  /* Tap a link to copy it. */
+  ul.links { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px;
+             grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  ul.links li { margin: 0; }
+  ul.links button { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; gap: 1px;
+                    padding: 11px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid transparent; }
+  ul.links button:hover { border-color: var(--line); }
+  ul.links button:focus-visible { outline: 2px solid var(--ok); }
+  ul.links .n { font-size: 14px; color: var(--label-2); }
+  ul.links code { font: 600 15px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+  ul.links .copied code::after { content: "  ✓ copied"; color: var(--ok); font-family: -apple-system, sans-serif; font-weight: 600; }
   ol { padding-left: 20px; margin: 0; color: var(--label-2); }
   ol li { margin-bottom: 6px; }
+  /* ---- Console ----
+     The control page's look: one dark canvas, lit by the colour of whichever
+     language is on OBS. Fits a laptop screen with no page scrolling. */
+  @property --accent { syntax: '<color>'; inherits: true; initial-value: #E8875A; }
+  html.live { color-scheme: dark; transition: --accent 700ms cubic-bezier(.32,.72,0,1);
+    --canvas: #0c0d10; --surface: #16181c; --surface-2: #1e2126; --surface-3: #2a2e35; --line: rgba(140,150,168,.16);
+    --label: #f2f3f5; --label-2: #a3a9b5; --label-3: #858c99; --ok: #5FB79A; --warn: #E8B85A; --bad: #E86A5A; --shadow: none; }
+  .live body { background: var(--canvas); font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .live body::before { content: none; }
+  .live ::selection { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+  .live :is(button, input, select, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .side { padding: 20px 20px 16px; }
+  .top { display: flex; align-items: center; gap: 4px; }
+  .live .brand { margin: 0 auto 0 0; gap: 9px; }
+  .live .mark { width: 22px; height: 22px; border-radius: 6px; box-shadow: 0 2px 10px rgba(232,106,90,.22); }
+  .live .brand b { font-size: 18px; font-weight: 620; letter-spacing: -.024em; color: transparent;
+    background: linear-gradient(100deg, var(--label) 20%, color-mix(in oklab, var(--accent) 62%, var(--label)) 100%);
+    -webkit-background-clip: text; background-clip: text; }
+  .quiet { border: 0; background: none; color: var(--label-2); font-size: 12.5px; padding: 5px 8px; border-radius: 7px; cursor: pointer; }
+  .quiet:hover { background: var(--surface-2); color: var(--label); }
+
+  .send { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .live .state { font-size: 14px; font-weight: 600; gap: 9px; }
+  .live .dot { width: 7px; height: 7px; background: var(--label-3); margin: 0 2px; }
+  .live .dot.on { background: var(--ok); } .live .dot.warn { background: var(--warn); } .live .dot.bad { background: var(--bad); }
+  .live .dot.on, .live .dot.warn { box-shadow: 0 0 0 3px color-mix(in oklab, var(--ok) 22%, transparent); animation: pulse 2.2s ease-in-out infinite; }
+  .live .dot.warn { box-shadow: 0 0 0 3px color-mix(in oklab, var(--warn) 22%, transparent); }
+  @keyframes pulse { 50% { opacity: .45; } }
+  #detail { margin: 2px 0 0 20px; font-size: 12px; color: var(--label-2); }
+  .live .meter { height: 6px; border-radius: 3px; margin: 11px 0 13px; }
+  #input { width: 100%; font: inherit; font-size: 12.5px; padding: 7px 28px 7px 10px; margin-bottom: 8px; text-overflow: ellipsis;
+    color: var(--label); border: 1px solid var(--line); border-radius: 9px; appearance: none; cursor: pointer;
+    background: linear-gradient(45deg, transparent 50%, var(--label-2) 50%) calc(100% - 15px) 53% / 5px 5px no-repeat,
+                linear-gradient(135deg, var(--label-2) 50%, transparent 50%) calc(100% - 10px) 53% / 5px 5px no-repeat, var(--surface-2); }
+  #input:disabled { opacity: .55; cursor: default; }
+  .send-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .live .btn { width: auto; flex: 1 1 auto; margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    color: #17110d; background: linear-gradient(145deg, color-mix(in oklab, var(--accent) 88%, white 14%), color-mix(in oklab, var(--accent) 92%, black 10%));
+    box-shadow: 0 2px 12px color-mix(in oklab, var(--accent) 28%, transparent); transition: filter 160ms ease, background 160ms ease; }
+  .live .btn:hover { filter: brightness(1.07); }
+  .live .btn.alt { background: var(--surface-2); color: var(--label); box-shadow: inset 0 0 0 1px var(--line); font-weight: 520; }
+  .live .btn.alt:hover { background: var(--surface-3); filter: none; }
+  .live .btn.stop { background: linear-gradient(145deg, #ee7c6d, #dd5e4f); color: #1d0a07; box-shadow: 0 2px 12px rgba(232,106,90,.25); }
+
+  .tuner-head { display: flex; align-items: center; justify-content: space-between; }
+  .title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--label-3); margin: 0; }
+  .tuner-head .quiet { margin-right: -8px; }
+  #tune-error { margin: 2px 0 6px; font-size: 12px; }
+  .tune-group { font-size: 11.5px; font-weight: 520; color: var(--label-3); margin: 0; }
+  .tune-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; line-height: 1.35; }
+  .tune output { font-size: 11.5px; white-space: nowrap; color: color-mix(in oklab, var(--accent) 70%, var(--label)); }
+  .tune input { display: block; appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
+  .tune input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+    background: linear-gradient(90deg, color-mix(in oklab, var(--accent) 45%, var(--surface-3)), color-mix(in oklab, var(--accent) 85%, var(--surface-3))) 0 / var(--p) 100% no-repeat, var(--surface-3); }
+  .tune input::-moz-range-track { height: 4px; border-radius: 2px; background: var(--surface-3); }
+  .tune input::-moz-range-progress { height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--accent) 75%, var(--surface-3)); }
+  .tune input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
+  .tune input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.55); }
+  .tune .small { font-size: 12px; margin: 2px 0 0; }
+
+  .stage { padding: 20px 24px 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  #chips { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -7px; }
+  #chips button { border: 0; background: none; border-radius: 8px; padding: 4px 9px; font-size: 12px; font-weight: 520; cursor: pointer;
+    color: var(--label-3); display: flex; align-items: center; gap: 6px; transition: background 160ms ease, color 160ms ease; }
+  #chips button::before { content: ""; width: 8px; height: 8px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--c); opacity: .7; }
+  #chips button[aria-pressed=true] { color: var(--label); }
+  #chips button[aria-pressed=true]::before { background: var(--c); opacity: 1; }
+  #chips button:hover { background: var(--surface-2); color: var(--label); }
+  #feed-state { color: var(--label-3); font-size: 12px; white-space: nowrap; }
+  .notice { margin: 0; font-size: 13px; color: var(--warn); }
+
+  .tiles-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+  /* Until the server is ready: say so over the words, and grey the level
+     meter, which would otherwise look like audio getting through. */
+  #warming { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    text-align: center; padding: 24px; }
+  #warming b { font-size: 22px; font-weight: 620; letter-spacing: -.015em; }
+  #warming span { color: var(--label-2); font-size: 14.5px; max-width: 30em; text-wrap: balance; }
+  .starting #tiles { opacity: .4; pointer-events: none; }
+  .starting .words > div { visibility: hidden; }
+  .starting .meter i { filter: grayscale(1) brightness(.55); }
+  .live .btn:disabled { opacity: .45; cursor: default; filter: none; }
+  #tiles { transition: opacity 400ms ease; flex: 1; min-width: 0; min-height: 0; display: grid; gap: 13px 14px; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  .tile { display: flex; flex-direction: column; min-height: 0; min-width: 0; cursor: pointer; container-type: inline-size; }
+  .frame { flex: 1; min-height: 0; display: flex; border-radius: 12px; overflow: hidden; background: #000;
+    box-shadow: 0 0 0 1px var(--line), 0 10px 26px rgba(0,0,0,.45); transition: box-shadow 300ms ease, transform 300ms ease; }
+  .tile:hover .frame { transform: translateY(-2px); }
+  .tile.on .frame { box-shadow: 0 0 0 2px var(--c), 0 12px 32px rgba(0,0,0,.5), 0 0 54px -12px var(--c); }
+  /* column-reverse: the browser itself keeps the newest line in view through
+     resizes and font loading. scrollTop is 0 at the bottom, negative above.
+     Older lines dissolve at the top edge instead of being sliced by it. */
+  .words { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px 13px; display: flex; flex-direction: column-reverse; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 min(64px, 40%)); mask-image: linear-gradient(transparent, #000 min(64px, 40%));
+    font: 500 clamp(15px, 5.1cqw, 25px)/1.34 "Lora", Georgia, "Songti SC", "Songti TC", "Noto Serif", serif; }
+  .few .words { font-size: clamp(17px, 6cqw, 30px); }
+  .words p { margin: 0 0 .36em; color: #7f8289; overflow-wrap: anywhere; transition: color 400ms ease; }
+  .words p:last-child { margin-bottom: 0; color: #fff; font-weight: 700; }
+  .words p.new { animation: arrive 420ms ease-out; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+  .tile button { all: unset; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 8px 2px 0; font-size: 12px; font-weight: 560; line-height: 1.3; border-radius: 4px; }
+  .tile button::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+  .obs { margin-left: auto; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--label-3); }
+  .tile .obs::after { content: "Show on screen"; opacity: 0; transition: opacity 160ms ease; }
+  .tile:hover .obs::after, .tile button:focus-visible .obs::after { opacity: 1; }
+  .tile.on .obs { color: var(--c); }
+  .tile.on .obs::after { content: "On screen"; opacity: 1; }
+
+  .live .pop { margin: auto; width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; color: var(--label);
+    background: var(--surface); border-color: var(--line); box-shadow: 0 24px 80px rgba(0,0,0,.6); }
+  .live .pop::backdrop { background: rgba(5,6,8,.6); backdrop-filter: blur(6px); }
+  .live .pop .small, .live .pop ol { font-size: 14px; }
+  #tune-help { display: none; }
+
+  @media (min-width: 1000px) {
+    .console { height: 100dvh; min-height: 520px; display: grid; grid-template: minmax(0, 1fr) / 312px minmax(0, 1fr); }
+    .side { position: relative; display: flex; flex-direction: column; gap: 16px; min-height: 0; overflow-y: auto; scrollbar-width: none; border-right: 1px solid var(--line);
+      background: radial-gradient(125% 55% at 12% -8%, color-mix(in oklab, var(--accent) 20%, transparent), transparent 62%); }
+    .stage { min-height: 0; background: radial-gradient(90% 42% at 88% -6%, color-mix(in oklab, var(--accent) 13%, transparent), transparent 58%); }
+    /* The sliders share whatever height is left, so they breathe on a tall
+       screen and still fit on a short one. */
+    .tuner { flex: 1 0 auto; display: flex; flex-direction: column; }
+    #tuning { flex: 1; max-height: 580px; display: flex; flex-direction: column; justify-content: space-between; }
+    #tuning section, .tune-rows { display: contents; }
+    .tune-group { padding-top: 5px; }
+    .tune .small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tune label { cursor: help; }
+    #tune-help.show { display: block; position: fixed; left: 304px; z-index: 5; width: 270px; padding: 10px 13px; border-radius: 11px; pointer-events: none;
+      background: var(--surface-3); color: var(--label); font-size: 12.5px; line-height: 1.45; box-shadow: 0 0 0 1px var(--line), 0 12px 34px rgba(0,0,0,.55); }
+  }
+  @media (min-width: 1000px) and (max-height: 700px) {
+    .side { padding: 14px 18px 10px; gap: 10px; }
+    .send { padding: 11px 13px; }
+    .live .meter { margin: 8px 0 10px; }
+    .stage { padding: 13px 20px 13px; gap: 9px; }
+    #tiles { gap: 9px 13px; }
+    .tile button { margin-top: 5px; }
+    .words { padding: 10px 14px 9px; }
+    .tune-group { padding-top: 2px; font-size: 11px; line-height: 1.3; }
+    .tune input { height: 13px; }
+  }
+  @media (min-width: 1000px) and (max-height: 660px) { .tune-group { display: none; } }
+  @media (max-width: 999px) {
+    #input { font-size: 16px; padding-block: 11px; }
+    .console { display: flex; flex-direction: column;
+      background: radial-gradient(130% 380px at 12% -60px, color-mix(in oklab, var(--accent) 20%, transparent), transparent 70%); }
+    .side { display: contents; }
+    .top { padding: calc(env(safe-area-inset-top) + 18px) 16px 14px; }
+    .send { margin: 0 16px; }
+    .stage { padding: 20px 16px; }
+    .stage-head { flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+    #tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 220px; }
+    .tile:first-child { grid-column: 1 / -1; }
+    .tile:not(.on) .obs { display: none; }
+    .tuner { order: 5; padding: 4px 16px 32px; }
+    .tune-group { margin: 20px 0 10px; font-size: 13px; }
+    .tune + .tune { margin-top: 18px; }
+    .tune-head, .tune output { font-size: 15px; }
+    .tune input { height: 28px; }
+    .live .btn { padding: 12px; font-size: 15px; }
+    .quiet, #chips button { padding: 8px 10px; font-size: 13.5px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .live *, html.live { animation: none !important; transition: none !important; } }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
+{% if not authed %}
 <div class="wrap">
+  <a class="brand" href="https://janetlee.me/passage/"><span class="mark" aria-hidden="true"></span>{{ app_name }}</a>
   <h1>Host a service</h1>
   <p class="sub">Send the speaker's audio from this device. Listeners open janetlee.me/passage.</p>
-
-{% if not authed %}
   <form class="card" method="post">
     <h2>Host PIN</h2>
     <input type="password" name="pin" inputmode="numeric" autocomplete="current-password" autofocus required>
     {% if wrong %}<p class="small err">That PIN didn't match. Try again.</p>{% endif %}
     <button class="btn" type="submit">Continue</button>
   </form>
-{% else %}
-  {% if not browser_selected %}
-  <div class="card"><p class="small err">This server is set to use its own microphone, not this page.
-    To send audio from here, choose <b>browser</b> as the input on the <a href="/">control page</a>.</p></div>
-  {% endif %}
-
-  <div class="card" id="panel">
-    <div class="state"><span class="dot" id="dot"></span><span id="state">Not sending</span></div>
-    <div class="meter"><i id="level"></i></div>
-    <p class="small" id="detail">Nothing is being sent yet.</p>
-    <div style="margin-top:16px">
-      <button class="btn" id="mic">Start with this device's microphone</button>
-      <button class="btn alt" id="tab" hidden>Share audio from a browser tab</button>
-      <button class="btn stop" id="stop" hidden>Stop</button>
-      <button class="btn alt" id="end" hidden>End the service and turn the server off</button>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>Before you start</h2>
-    <ol>
-      <li>Plug this device into the sound desk's output if you can. A microphone in the room works too, but sounds worse.</li>
-      <li>Keep this page open and the device awake and plugged in. Closing it stops the translation.</li>
-      <li>Starting the first time after a while takes a minute or two while the server wakes up.</li>
-    </ol>
-  </div>
-
-  <div class="card">
-    <h2>Links to share</h2>
-    <ul class="links">
-      <li><span>Listeners</span><code>janetlee.me/passage</code></li>
-      {% for name, slug in listen %}<li><span>{{ name }} voice</span><code class="u" data-p="/listen/{{ slug }}"></code></li>{% endfor %}
-      <li><span>OBS captions</span><code class="u" data-p="/display/active"></code></li>
-      <li><span>Control page</span><code class="u" data-p="/"></code></li>
-    </ul>
-  </div>
-{% endif %}
 </div>
+{% else %}
+<div class="console">
+  <aside class="side">
+    <div class="top">
+      <a class="brand" href="https://janetlee.me/passage/"><span class="mark" aria-hidden="true"></span><b>{{ app_name }}</b></a>
+      <button class="quiet" popovertarget="links">Links</button>
+      <button class="quiet" popovertarget="tips">Tips</button>
+    </div>
+    <section class="send" aria-label="Audio">
+      <div role="status">
+        <div class="state"><span class="dot" id="dot"></span><span id="state">Not sending</span></div>
+        <p id="detail">Nothing is being sent yet.</p>
+      </div>
+      <div class="meter" aria-hidden="true"><i id="level"></i></div>
+      <select id="input" aria-label="Audio input device"></select>
+      <div class="send-buttons">
+        <button class="btn" id="mic">Use this input</button>
+        <button class="btn alt" id="tab" hidden>Share tab audio</button>
+        <button class="btn stop" id="stop" hidden>Stop</button>
+        <button class="btn alt" id="end" hidden>End service</button>
+      </div>
+    </section>
+    <section class="tuner" aria-label="Tuning">
+      <div class="tuner-head">
+        <h2 class="title">Tuning</h2>
+        <button class="quiet" id="tune-reset" title="Changes apply straight away, for everyone. They also go back to the defaults when the server turns off." hidden>Reset</button>
+      </div>
+      <p class="err" id="tune-error" role="alert" hidden></p>
+      <div id="tuning"></div>
+    </section>
+  </aside>
+  <main class="stage" aria-label="Live words in each language">
+    {% if not browser_selected %}
+    <p class="notice">This server is set to use its own microphone, not this page.
+      To send audio from here, choose <b>browser</b> as the input on the <a href="/">control page</a>.</p>
+    {% endif %}
+    <div class="stage-head">
+      <div id="chips" role="group" aria-label="Languages to show"></div>
+      <span id="feed-state">Connecting…</span>
+    </div>
+    <div class="tiles-wrap">
+      <div id="tiles"></div>
+      <div id="warming" role="status" hidden>
+        <b>The server is still starting</b>
+        <span>No audio is coming in yet, so nothing said now will be translated.</span>
+      </div>
+    </div>
+  </main>
+</div>
+<div id="tune-help" aria-hidden="true"></div>
+
+<div class="card pop" id="links" popover>
+  <h2>Links to share</h2>
+  <p class="small" style="margin:-4px 0 12px">Tap one to copy it.</p>
+  <ul class="links">
+    <li><button type="button"><span class="n">Every language</span><code>janetlee.me/passage</code></button></li>
+    {% for name, code in direct %}<li><button type="button"><span class="n">{{ name }}</span><code>janetlee.me/passage/{{ code }}</code></button></li>{% endfor %}
+    <li><button type="button"><span class="n">OBS captions</span><code class="u" data-p="/display/active"></code></button></li>
+    <li><button type="button"><span class="n">Control page</span><code class="u" data-p="/"></code></button></li>
+  </ul>
+</div>
+<div class="card pop" id="tips" popover>
+  <h2>Tips</h2>
+  <ol>
+    <li>Plug this device into the sound desk's output if you can, and choose it in the input list. A microphone in the room works too, but sounds worse.</li>
+    <li>The list has every input this computer has, including virtual ones such as BlackHole or NDI. You can change it while live.</li>
+    <li>Keep this page open and the device awake and plugged in. Closing it stops the translation.</li>
+    <li>Click a language's words to show it on screen: it becomes the captions on the video stream (OBS), one language at a time. Listeners' phones aren't affected.</li>
+    <li>The names above the words show or hide a language on this screen only.</li>
+    <li>Point at a tuning setting's name to see what it does. Changes apply straight away, for everyone, and go back to the defaults when the server turns off.</li>
+  </ol>
+</div>
+{% endif %}
 
 {% if authed %}
 <script>
 document.querySelectorAll("code.u").forEach((c) => { c.textContent = location.origin + c.dataset.p; });
+document.querySelectorAll("ul.links button").forEach((b) => b.addEventListener("click", async () => {
+  const text = b.querySelector("code").textContent;
+  try { await navigator.clipboard.writeText(text.startsWith("http") ? text : "https://" + text); } catch (e) { return; }
+  b.classList.add("copied"); setTimeout(() => b.classList.remove("copied"), 1600);
+}));
 
 const RATE = 16000, SEND_MS = 250;
 const $ = (id) => document.getElementById(id);
-let ctx = null, stream = null, node = null, wakeLock = null;
+let ctx = null, stream = null, source = null, node = null, wakeLock = null;
 let pending = [], pendingLen = 0, inFlight = false, sentSeconds = 0, failures = 0, started = 0;
 
 // Downsamples whatever rate the device records at to 16 kHz with a box
@@ -131,11 +364,35 @@ function setState(text, kind, detail) {
   if (detail !== undefined) $("detail").textContent = detail;
 }
 
+// Whether the server can take audio yet: null until it has answered.
+let ready = null;
+function setReady(now) {
+  if (now === ready) return;
+  const wasStarting = ready === false;
+  ready = now;
+  document.documentElement.classList.toggle("starting", !ready);
+  $("warming").hidden = ready;
+  $("mic").disabled = $("tab").disabled = !ready;
+  if (!stream && (wasStarting || !ready)) showReady();
+}
+function showReady() {
+  if (ready) setState("Ready for audio", "", "Choose an input and start when you like.");
+  else setState("Server is still starting", "warn", "Audio can't come in yet. You can start as soon as it's ready.");
+}
+async function pollReady() {
+  try {
+    const res = await fetch("/api/status", { cache: "no-store" });
+    if (res.ok) setReady(!!(await res.json()).ready);
+  } catch (e) {}                          // unreachable: the feed line says so
+  setTimeout(pollReady, ready ? 5000 : 1500);
+}
+pollReady();
+
 async function begin(getStream) {
   try {
     stream = await getStream();
   } catch (e) {
-    setState("Couldn't get audio", "bad", e.message || String(e));
+    setState("Couldn't get audio", "bad", audioProblem(e));
     return;
   }
   if (!stream.getAudioTracks().length) {
@@ -148,12 +405,12 @@ async function begin(getStream) {
   await ctx.audioWorklet.addModule(url);
   node = new AudioWorkletNode(ctx, "down");
   node.port.onmessage = (e) => onSamples(e.data);
-  ctx.createMediaStreamSource(stream).connect(node);
+  source = ctx.createMediaStreamSource(stream); source.connect(node);
   stream.getAudioTracks()[0].addEventListener("ended", stop);
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch (e) {}
   started = Date.now(); sentSeconds = 0; failures = 0;
   $("mic").hidden = true; $("tab").hidden = true; $("stop").hidden = false;
-  setState("Connecting…", "warn", "Waking the server. The first start can take a minute or two.");
+  setState("Connecting…", "warn", "Audio isn't going through yet.");
 }
 
 function onSamples(f32) {
@@ -184,10 +441,13 @@ async function flush() {
                                              headers: { "Content-Type": "application/octet-stream" } });
     if (res.status === 204) {
       sentSeconds += body.length / RATE; failures = 0;
+      setReady(true);
       const mins = Math.floor((Date.now() - started) / 60000);
       setState("Live: sending audio", "on", `Listeners can tune in now. Running for ${mins} min.`);
     } else if (res.status === 503) {
-      setState("Connecting…", "warn", "The server is still loading. Audio will start flowing in a moment.");
+      const off = (await res.json().catch(() => ({}))).error === "no service running";
+      if (off) setState("The service has ended", "bad", "The server is off, so no audio is going through. Press Stop, reload this page and start again.");
+      else { setReady(false); setState("Server is still starting", "warn", "Your audio isn't going through yet. Keep this page open: it starts by itself."); }
       await new Promise((r) => setTimeout(r, 1000));
     } else {
       const info = await res.json().catch(() => ({}));
@@ -200,7 +460,7 @@ async function flush() {
     failures++;
     setState(failures > 8 ? "Can't reach the server" : "Connecting…", failures > 8 ? "bad" : "warn",
              failures > 8 ? "Check this device's internet connection. It keeps retrying." :
-                            "Waking the server. The first start can take a minute or two.");
+                            "Audio isn't going through yet. Trying to reach the server.");
     await new Promise((r) => setTimeout(r, 1000));
   } finally {
     inFlight = false;
@@ -211,15 +471,284 @@ async function flush() {
 function stop() {
   stream?.getTracks().forEach((t) => t.stop());
   node?.disconnect(); ctx?.close(); wakeLock?.release?.();
-  stream = node = ctx = wakeLock = null; pending = []; pendingLen = 0;
+  stream = source = node = ctx = wakeLock = null; $("input").disabled = false; pending = []; pendingLen = 0;
   $("level").style.width = "0";
   $("mic").hidden = false; $("tab").hidden = !navigator.mediaDevices?.getDisplayMedia; $("stop").hidden = true;
   setState("Not sending", "", "Stopped. Listeners will see that the service has ended.");
+  if (ready === false) showReady();
 }
 
+// Tuning. The sliders are built from what the server says it can change
+// (config.TUNABLE), so a setting added there shows up here by itself.
+let tunable = {};
+function tuneError(text) { $("tune-error").textContent = text; $("tune-error").hidden = !text; }
+
+function buildTuning() {
+  const groups = new Map();
+  for (const [name, s] of Object.entries(tunable)) {
+    const title = s.group || "Other";
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title).push(tuneRow(name, s));
+  }
+  $("tuning").replaceChildren(...[...groups].map(([title, rows]) => {
+    const section = document.createElement("section");
+    const h = document.createElement("h3"); h.className = "tune-group"; h.textContent = title;
+    const list = document.createElement("div"); list.className = "tune-rows"; list.append(...rows);
+    section.append(h, list);
+    return section;
+  }));
+  $("tune-reset").hidden = false;
+}
+
+function tuneRow(name, s) {
+  const row = document.createElement("div"); row.className = "tune";
+  const head = document.createElement("div"); head.className = "tune-head";
+  const label = document.createElement("label"); label.htmlFor = "t-" + name; label.textContent = s.label;
+  const value = document.createElement("output"); value.htmlFor = "t-" + name;
+  const input = document.createElement("input");
+  Object.assign(input, { type: "range", id: "t-" + name, min: s.min, max: s.max, step: s.step, value: s.value });
+  const places = (String(s.step).split(".")[1] || "").length;
+  const paint = () => {
+    value.textContent = Number(input.value).toFixed(places) + (s.unit ? " " + s.unit : "");
+    input.setAttribute("aria-valuetext", value.textContent);
+    input.style.setProperty("--p", (input.value - s.min) / (s.max - s.min) * 100 + "%");
+  };
+  input.addEventListener("input", paint);
+  input.addEventListener("change", async () => {
+    // Refused or unreachable: put the slider back to what the server is using.
+    if (!await saveTuning({ [name]: Number(input.value) })) { input.value = s.value; paint(); }
+  });
+  paint();
+  head.append(label, value); row.append(head, input);
+  if (s.help) {
+    const help = document.createElement("p"); help.className = "small"; help.id = "h-" + name; help.textContent = s.help;
+    input.setAttribute("aria-describedby", help.id); row.append(help);
+  }
+  // Help floats beside the setting: on its name, or when tabbed to. Not while
+  // dragging, when the words are what the host wants to watch.
+  const tip = $("tune-help"), hide = () => tip.classList.remove("show");
+  const explain = () => {
+    if (!s.help) return;
+    tip.textContent = s.help; tip.classList.add("show");
+    const at = row.getBoundingClientRect();
+    tip.style.top = Math.max(8, Math.min(at.top - 8, innerHeight - tip.offsetHeight - 8)) + "px";
+  };
+  head.addEventListener("pointerenter", explain); head.addEventListener("pointerleave", hide);
+  input.addEventListener("focus", () => { if (input.matches(":focus-visible")) explain(); });
+  input.addEventListener("blur", hide); input.addEventListener("pointerdown", hide);
+  return row;
+}
+
+async function saveTuning(changes) {
+  try {
+    const res = await fetch("/api/settings", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    for (const [name, v] of Object.entries(body)) tunable[name].value = v;
+    tuneError("");
+    return true;
+  } catch (e) {
+    tuneError("That change wasn't saved: " + e.message);
+    return false;
+  }
+}
+
+async function loadTuning() {
+  try {
+    const res = await fetch("/api/settings", { cache: "no-store", credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    tunable = await res.json();
+    tuneError("");
+    buildTuning();
+  } catch (e) {
+    tuneError("Couldn't load the settings yet. Trying again…");
+    setTimeout(loadTuning, 5000);
+  }
+}
+$("tune-reset").onclick = async () => {
+  const defaults = Object.fromEntries(Object.entries(tunable).map(([name, s]) => [name, s.default]));
+  if (await saveTuning(defaults)) buildTuning();
+};
+loadTuning();
+
+// Live words: what is going out in each language, from the same feed as the
+// OBS overlay. Clicking a language's words puts it on that overlay.
+const LANG = {{ langs | tojson }};       // name -> {color, code}
+let feed = { languages: [], lines: [], active: null }, feedRevision = null, hiddenLangs = new Set();
+try { hiddenLangs = new Set(JSON.parse(localStorage.getItem("passage-hidden") || "[]")); } catch (e) {}
+
+function buildTiles() {
+  const shown = feed.languages.filter((n) => !hiddenLangs.has(n));
+  $("chips").replaceChildren(...feed.languages.map((name) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label(name); b.style.setProperty("--c", color(name));
+    b.setAttribute("aria-pressed", String(!hiddenLangs.has(name)));
+    b.onclick = () => {
+      if (hiddenLangs.has(name)) hiddenLangs.delete(name);
+      else if (shown.length > 1) hiddenLangs.add(name);     // always leave one
+      try { localStorage.setItem("passage-hidden", JSON.stringify([...hiddenLangs])); } catch (e) {}
+      const at = feed.languages.indexOf(name);
+      buildTiles(); $("chips").children[at].focus();
+    };
+    return b;
+  }));
+  // One to three stand side by side, tall like the overlay itself; more wrap.
+  $("tiles").style.setProperty("--cols", shown.length === 4 ? 2 : Math.min(shown.length, 3));
+  $("tiles").classList.toggle("few", shown.length <= 3);
+  $("tiles").replaceChildren(...shown.map((name) => {
+    const tile = document.createElement("div");
+    tile.className = "tile";
+    tile.dataset.name = name; tile.style.setProperty("--c", color(name));
+    const words = document.createElement("div");
+    words.className = "words"; words.dir = "auto"; words.lang = LANG[name]?.code || "";
+    words.append(document.createElement("div"));
+    const b = document.createElement("button");
+    b.type = "button"; b.title = `Make ${label(name)} the captions on the video stream (OBS)`;
+    const n = document.createElement("span"); n.textContent = label(name);
+    const obs = document.createElement("span"); obs.className = "obs";
+    const frame = document.createElement("div"); frame.className = "frame"; frame.append(words);
+    b.append(n, obs); tile.append(frame, b);
+    tile.onclick = () => { if (!String(getSelection())) putOnObs(name); };
+    return tile;
+  }));
+  paintWords(); paintActive();
+}
+const color = (name) => LANG[name]?.color || "#8E9AAF";
+const label = (name) => name === "Source" ? "English (heard)" : name;
+
+function paintWords(arrived) {
+  for (const tile of $("tiles").children) {
+    const box = tile.querySelector(".words"), name = tile.dataset.name;
+    const list = box.firstElementChild, before = list.offsetHeight, at = box.scrollTop;
+    list.replaceChildren(...feed.lines
+      .map((l) => name === "Source" ? l.source : (l.translations || {})[name]).filter(Boolean)
+      .map((text) => { const p = document.createElement("p"); p.dir = "auto"; p.textContent = text; return p; }));
+    if (arrived) list.lastElementChild?.classList.add("new");
+    // Follow new words, unless the host has scrolled up to read back.
+    box.scrollTop = at > -40 ? 0 : at - (list.offsetHeight - before);
+  }
+}
+
+function paintActive() {
+  // On the chip too, so a hidden language isn't on screen unnoticed.
+  feed.languages.forEach((name, i) => {
+    const lost = name === feed.active && hiddenLangs.has(name);
+    $("chips").children[i].textContent = label(name) + (lost ? " · on screen" : "");
+  });
+  if (feed.active) document.documentElement.style.setProperty("--accent", color(feed.active));
+  for (const tile of $("tiles").children) {
+    const on = tile.dataset.name === feed.active;
+    tile.classList.toggle("on", on);
+    tile.querySelector("button").setAttribute("aria-pressed", String(on));
+  }
+}
+
+async function putOnObs(name) {
+  try {
+    const res = await fetch("/api/active", { method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ language: name }) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    feed.active = (await res.json()).active; paintActive();
+  } catch (e) { $("feed-state").textContent = `Couldn't put ${label(name)} on screen`; }
+}
+
+async function pollWords() {
+  try {
+    const res = await fetch("/api/lines", { cache: "no-store", credentials: "same-origin" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const next = await res.json();
+    const rebuilt = next.languages.join("|") !== feed.languages.join("|");
+    const changed = next.revision !== feedRevision;
+    const arrived = next.lines.at(-1)?.id !== feed.lines.at(-1)?.id;
+    feed = next; feedRevision = next.revision;
+    if (rebuilt) buildTiles();
+    else if (changed) { paintWords(arrived); paintActive(); }
+    const last = next.lines[next.lines.length - 1];
+    $("feed-state").textContent = last ? `Last line ${last.time}` : "Waiting for speech";
+  } catch (e) {
+    $("feed-state").textContent = "Lost the server. Retrying…";
+  }
+  setTimeout(pollWords, 500);
+}
+pollWords();
+
 const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-$("mic").onclick = () => begin(() => navigator.mediaDevices.getUserMedia({ audio: raw }));
-$("tab").onclick = () => begin(() => navigator.mediaDevices.getDisplayMedia({ video: true, audio: raw }));
+$("mic").onclick = async () => { await begin(openInput); listInputs(); };
+$("tab").onclick = async () => {
+  await begin(() => navigator.mediaDevices.getDisplayMedia({ video: true, audio: raw }));
+  $("input").disabled = !!stream;       // the list doesn't apply to a shared tab
+};
+
+// Which input to listen to. The choice is remembered on this device, and asked
+// for exactly: if it's unplugged the host is told, never quietly switched to
+// the laptop's own microphone.
+let chosen = { id: "", label: "" };
+try { chosen = { ...chosen, ...JSON.parse(localStorage.getItem("passage-input") || "{}") }; } catch (e) {}
+const openInput = () => navigator.mediaDevices.getUserMedia(
+  { audio: { ...raw, ...(chosen.id && { deviceId: { exact: chosen.id } }) } });
+
+function audioProblem(e) {
+  if (e.name === "NotAllowedError") return "This browser isn't allowed to use it. Allow it from the address bar, then try again.";
+  if (e.name === "OverconstrainedError" || e.name === "NotFoundError")
+    return `${chosen.label || "That input"} isn't connected. Plug it in or choose another.`;
+  if (e.name === "NotReadableError") return "Another app may be using that input.";
+  return e.message || String(e);
+}
+
+async function listInputs() {
+  const all = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || []).filter((d) => d.kind === "audioinput");
+  // Browsers hide the names until the page has been allowed to use audio once.
+  const named = all.some((d) => d.label);
+  const inputs = all.filter((d) => d.label && !["default", "communications"].includes(d.deviceId));
+  // Browsers can give the same device a new id between visits: go by its name.
+  if (chosen.id && !inputs.some((d) => d.deviceId === chosen.id)) {
+    const same = inputs.filter((d) => d.label === chosen.label);
+    if (same.length === 1) chosen = { id: same[0].deviceId, label: chosen.label };
+  }
+  const usual = all.find((d) => d.deviceId === "default")?.label.replace(/^Default - /, "");
+  const options = [new Option(usual ? `Default: ${usual}` : "Default input", "")];
+  for (const d of inputs) options.push(new Option(d.label, d.deviceId));
+  if (chosen.id && !inputs.some((d) => d.deviceId === chosen.id))
+    options.push(new Option((chosen.label || "Last used input") + (named ? " (not connected)" : ""), chosen.id));
+  if (!named) options.push(new Option("Show all inputs…", "?"));
+  $("input").replaceChildren(...options);
+  $("input").value = chosen.id;
+}
+
+$("input").onchange = async () => {
+  const pick = $("input").value, before = chosen;
+  if (pick === "?") {
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); }
+    catch (e) { setState("Couldn't list the inputs", "bad", audioProblem(e)); }
+    return listInputs();
+  }
+  chosen = { id: pick, label: pick ? $("input").selectedOptions[0].text.replace(/ \(not connected\)$/, "") : "" };
+  if (stream) {
+    // Live: open the new input before letting go of the old, so a bad choice
+    // never cuts the service off.
+    $("input").disabled = true;
+    let next = null;
+    try {
+      next = await openInput();
+      if (!ctx) throw new Error("Stopped");
+      const nextSource = ctx.createMediaStreamSource(next);
+      nextSource.connect(node); source.disconnect();
+      stream.getTracks().forEach((t) => t.stop());
+      stream = next; source = nextSource;
+      stream.getAudioTracks()[0].addEventListener("ended", stop);
+    } catch (e) {
+      next?.getTracks().forEach((t) => t.stop());
+      if (ctx) alert(`Still using the previous input. ${audioProblem(e)}`);
+      chosen = before;
+    }
+    $("input").disabled = false;
+  }
+  try { localStorage.setItem("passage-input", JSON.stringify(chosen)); } catch (e) {}
+  listInputs();
+};
+navigator.mediaDevices?.addEventListener?.("devicechange", listInputs);
+listInputs();
 $("stop").onclick = stop;
 // On the cloud server, ending also switches the GPU off at once instead of
 // after 15 quiet minutes. (On the Mac, just close Passage there.)

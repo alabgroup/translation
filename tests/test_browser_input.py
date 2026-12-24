@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import config
-from app import audio, server
+from app import audio, server, transcript
 
 
 def _pcm(seconds, value=0.25):
@@ -124,3 +124,18 @@ def test_no_pin_configured_means_no_guard(monkeypatch):
     c = server.app.test_client()
     assert c.get("/host").status_code == 200
     assert c.post("/api/test-clear").status_code == 200
+
+
+def test_tuning_is_on_the_host_page_only_once_logged_in(client):
+    assert b'id="tuning"' not in client.get("/host").data
+    assert client.get("/api/settings").status_code == 401
+    client.post("/host", data={"pin": "4321"})
+    assert b'id="tuning"' in client.get("/host").data
+    assert "MAX_MERGED_WORDS" in client.get("/api/settings").get_json()
+
+
+def test_host_page_knows_every_language_it_may_show(client):
+    client.post("/host", data={"pin": "4321"})
+    page = client.get("/host").get_data(as_text=True)
+    for name in transcript.languages():
+        assert f'"{name}": {{' in page

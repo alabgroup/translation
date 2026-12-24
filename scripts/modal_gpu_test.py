@@ -25,13 +25,32 @@ import modal
 
 SERMON_URL = ("https://mcdn.podbean.com/mf/web/4rvj26q56bw5wiug/"
               "261206_Laugh-at-the-Time-to-Come.mp3")
+REPO = Path(__file__).resolve().parent.parent
 GPU = "A10G"   # L4s never started for this account (see modal_gpu_probe.py)
+
+
+# MeloTTS (the Korean voice) in its own virtualenv: it pins libraries that
+# clash with Kokoro's. Pins worked out in scripts/modal_melo_probe.py.
+MELO_SETUP = [
+    "python -m venv /opt/melo",
+    "/opt/melo/bin/pip install -q --upgrade pip wheel 'setuptools<81'",
+    "/opt/melo/bin/pip install -q 'numpy<2' torch==2.5.1 torchaudio==2.5.1",
+    "/opt/melo/bin/pip install -q git+https://github.com/myshell-ai/MeloTTS.git 'setuptools<81' torch==2.5.1 torchaudio==2.5.1",
+    "/opt/melo/bin/pip install -q python-mecab-ko",
+    "/opt/melo/bin/python -m unidic download",
+]
+# Run the worker once at build time so its models and NLTK data are in the image.
+MELO_WARM = "echo | /opt/melo/bin/python /opt/melo_worker.py KR"
 
 image = (
     modal.Image.from_registry("nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04", add_python="3.11")
-    .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl")
+    .apt_install("ffmpeg", "espeak-ng", "libportaudio2", "curl", "git", "build-essential")
+    .run_commands(*MELO_SETUP)
+    .add_local_file(REPO / "scripts" / "melo_worker.py", "/opt/melo_worker.py", copy=True)
+    .run_commands(MELO_WARM)
     .pip_install("numpy<2", "faster-whisper", "argostranslate", "kokoro", "soundfile",
-                 "misaki[zh]", "flask", "waitress", "sounddevice")
+                 "misaki[zh]", "flask", "waitress", "sounddevice",
+                 "opencc-python-reimplemented")
     .env({"HF_HUB_DISABLE_XET": "1", "ARGOS_DEVICE_TYPE": "cuda"})
 )
 
@@ -56,7 +75,7 @@ def _prepare_argos():
     from stanza.pipeline.core import DownloadMethod
 
     pkg.update_package_index()
-    for code in ("es", "zh"):
+    for code in ("es", "zh", "pt", "fr", "ko", "ar", "hi"):
         if code not in {l.code for l in get_installed_languages()}:
             match = next(p for p in pkg.get_available_packages()
                          if p.from_code == "en" and p.to_code == code)
@@ -124,6 +143,7 @@ class OnGpu(_Whisper):
 faster_whisper.WhisperModel = OnGpu
 import config
 config.SPEECH_ENGINE = "kokoro"
+config.MELO_PYTHON = "/opt/melo/bin/python"
 config.MAX_UTTERANCE_SECONDS = 8.0
 config.WHISPER_MODEL = sys.argv.pop(1)
 sys.argv = ["run.py", *sys.argv[1:]]
@@ -211,7 +231,8 @@ def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
     summary = {"gpu": GPU, "whisper_model": model, "lines": len(records),
                "subtitle_delay_median": round(statistics.median(delays), 1) if delays else None,
                "subtitle_delay_max": round(max(delays), 1) if delays else None}
-    for language in ("Spanish", "Chinese"):
+    voiced = ("Spanish", "Chinese", "Portuguese", "French", "Hindi", "Korean")
+    for language in voiced:
         mine = [s for s in speech if s["language"] == language]
         spoken = [s["lag"] for s in mine if not s["skipped"]]
         summary[language] = {
@@ -221,12 +242,16 @@ def replay(proto_files: dict, start: int, seconds: int, model: str) -> dict:
             "synth_seconds_median": round(statistics.median(s["synth_seconds"] for s in mine), 2) if mine else None,
         }
     passed = all(summary[l]["skipped_pct"] < 5 and (summary[l]["voice_lag_median"] or 99) <= 6
-                 for l in ("Spanish", "Chinese"))
+                 for l in voiced)
+    # Text-only languages: every line should carry a translation.
+    for language in ("Arabic", "Traditional Chinese"):
+        summary[language] = {"translated_lines": sum(1 for r in records if r["translations"].get(language))}
     summary["pass"] = passed
 
     files = {"run.log": run_log.encode(), "report.txt": report.encode(),
              "summary.json": json.dumps(summary, indent=2, ensure_ascii=False).encode()}
-    for name in ("transcript.jsonl", "speech.jsonl", "listen-Spanish.m4a", "listen-Chinese.m4a"):
+    for name in ("transcript.jsonl", "speech.jsonl", "listen-Spanish.m4a", "listen-Chinese.m4a",
+                 "listen-Portuguese.m4a", "listen-French.m4a"):
         if (run_dir / name).exists():
             files[name] = (run_dir / name).read_bytes()
     return files

@@ -57,7 +57,7 @@ def set_translator(translator):
 # local network), nothing is guarded, as before.
 
 HOST_COOKIE = "passage_host"
-OPEN_PATHS = ("/listen", "/api/speech/", "/static/", "/health", "/api/status",
+OPEN_PATHS = ("/listen", "/api/speech/", "/api/transcript", "/static/", "/health", "/api/status",
               "/display/", "/host", "/favicon")
 
 
@@ -100,8 +100,16 @@ def host():
         wrong = True
     return render_template("host.html", authed=is_host(), wrong=wrong,
                            app_name=config.APP_NAME,
-                           listen=[(name, name.lower()) for name in speech.languages()],
+                           direct=[*config.TARGET_LANGS.items(), *((n, d[2]) for n, d in config.DERIVED_LANGS.items())],
+                           langs=_language_info(),
                            browser_selected=audio.input_state()["device"] == audio.BROWSER)
+
+
+def _language_info():
+    """Colour and language code per language, for the host page's live words."""
+    codes = {"Source": config.SOURCE_LANG, **config.TARGET_LANGS,
+             **{name: made[2] for name, made in config.DERIVED_LANGS.items()}}
+    return {name: {"color": color, "code": codes.get(name, "")} for name, color in _colors().items()}
 
 
 @app.route("/api/ingest", methods=["POST"])
@@ -321,16 +329,48 @@ def _colors():
 @app.route("/listen")
 @app.route("/listen/<language>")
 def listen(language=None):
-    """Phone page that plays one language's spoken translation."""
+    """Listener page for one language: the transcript, plus the voice if it has one."""
     voiced = speech.languages()
+    offered = [name for name in transcript.languages() if name != "Source"]
     match = transcript.resolve_language(language) if language else None
-    if language and match not in voiced:
-        abort(404, f"No voice for {language!r}. Spoken: {', '.join(voiced) or 'none'}")
+    if language and match not in offered:
+        abort(404, f"No language {language!r}. Offered: {', '.join(offered)}")
+    return render_listen_page(match, offered, voiced)
+
+
+def slug(name):
+    """URL form of a language name: "Traditional Chinese" -> "traditional-chinese"."""
+    return name.lower().replace(" ", "-")
+
+
+def render_listen_page(language, offered, voiced, api_base="", static_base="/static",
+                       home_url="https://janetlee.me/passage/", link_for=None):
+    """The listener page. Also rendered ahead of time, with api_base pointing at
+    the cloud, as the static pages on janetlee.me (scripts/build_listener_pages.py)."""
     def words(name):
         return {**config.LISTEN_STRINGS_DEFAULT, **config.LISTEN_STRINGS.get(name, {})}
-    return render_template("listen.html", language=match, languages=voiced,
-                           app_name=config.APP_NAME, colors=_colors(),
-                           t=words(match), names={n: words(n)["name"] or n for n in voiced})
+    link_for = link_for or {n: f"/listen/{slug(n)}" for n in offered}
+    # Counts as voiced if its own voice, or the one it is made from, is running.
+    voiced = [n for n in offered if config.DERIVED_LANGS.get(n, (n,))[0] in voiced]
+    # A derived language (Traditional Chinese) plays its source language's voice.
+    voice_of = config.DERIVED_LANGS.get(language, (language,))[0]
+    return render_template("listen.html", language=language, languages=offered, voiced=voiced,
+                           has_voice=voice_of in voiced, voice_slug=slug(voice_of) if voice_of else None, app_name=config.APP_NAME, colors=_colors(),
+                           t=words(language), names={n: words(n)["name"] or n for n in offered},
+                           api_base=api_base, static_base=static_base, home_url=home_url,
+                           link_for=link_for)
+
+
+@app.route("/api/transcript")
+@app.route("/api/transcript/<language>")
+def api_transcript(language=None):
+    """Everything said since ?after=<seq>, so listeners can scroll back."""
+    match = transcript.resolve_language(language) if language else None
+    if language and match is None:
+        return jsonify({"error": f"unknown language {language!r}"}), 404
+    latest, lines = transcript.history_after(request.args.get("after", default=0, type=int),
+                                             None if match in (None, "Source") else match)
+    return jsonify({"latest": latest, "lines": lines})
 
 
 @app.route("/api/speech/<language>")

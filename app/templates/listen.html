@@ -1,31 +1,47 @@
 <!doctype html>
-<html lang="{{ {'Spanish':'es','Chinese':'zh-Hans'}.get(language, 'en') }}">
+<html lang="{{ {'Spanish':'es','Chinese':'zh-Hans','Traditional Chinese':'zh-Hant','Portuguese':'pt','French':'fr','Korean':'ko','Arabic':'ar','Hindi':'hi'}.get(language, 'en') }}"{% if language == 'Arabic' %} dir="rtl"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0c0d10">
+<script>
+  // Follow the device, or the choice made on janetlee.me/passage (same key).
+  (() => {
+    const saved = localStorage.getItem("passage-theme");
+    const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  })();
+</script>
 <title>{{ app_name }}{% if language %} · {{ language }}{% endif %}</title>
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/fonts/lora.css">
+<link rel="icon" type="image/svg+xml" href="{{ static_base }}/favicon.svg">
+<link rel="stylesheet" href="{{ static_base }}/fonts/lora.css">
 <style>
-  :root {
-    color-scheme: dark;
-    --canvas: #0c0d10;
-    --surface: #16181c;
-    --surface-2: #1e2126;
-    --label: #f2f3f5;
-    --label-2: #a3a9b5;
-    --label-3: #6b7280;
+  /* The same tokens as janetlee.me/passage, so every Passage screen is one product. */
+  :root, [data-theme="light"] {
+    color-scheme: light;
+    --canvas: #f7f6f3; --surface: #ffffff; --surface-2: #f0eee9; --line: #e5e2dc;
+    --label: #16181c; --label-2: #4f555e; --label-3: #6f747d;
     --accent: {{ colors.get(language, '#8E9AAF') if language else '#8E9AAF' }};
+    /* Accent strong enough to read as text on a light page (WCAG AA). */
+    --accent-ink: color-mix(in oklab, var(--accent) 62%, #000);
+    --glow: color-mix(in oklab, var(--accent) 16%, transparent);
   }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #15171b; --surface: #1d2026; --surface-2: #272b33; --line: #2e323a;
+    --label: #f3f4f6; --label-2: #b6bcc6; --label-3: #8a909b;
+    --accent-ink: var(--accent);
+    --glow: color-mix(in oklab, var(--accent) 22%, transparent);
+  }
+  /* Brand signature: the logo's gradient as a hairline along the top. */
+  body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 10;
+                 background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); pointer-events: none; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
   body {
     margin: 0;
     min-height: 100dvh;
     background:
-      radial-gradient(120% 50% at 50% -10%,
-        color-mix(in oklab, var(--accent) 24%, transparent) 0%, transparent 65%),
+      radial-gradient(120% 50% at 50% -10%, var(--glow) 0%, transparent 65%),
       var(--canvas);
     color: var(--label);
     font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -36,7 +52,18 @@
   }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .brand { font-weight: 600; letter-spacing: -0.01em; }
-  .lang { color: var(--accent); font-weight: 600; }
+  .brand { color: var(--label); text-decoration: none; display: inline-flex; align-items: center; gap: 9px; font-weight: 650; }
+  .brand .mark { width: 24px; height: 24px; border-radius: 7px; flex: none;
+    background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); }
+  .switch select {
+    appearance: none; -webkit-appearance: none; cursor: pointer;
+    font: inherit; font-weight: 600; color: var(--accent-ink);
+    border: 1px solid var(--line) !important;
+    background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23a3a9b5' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
+    border: 0; border-radius: 999px; padding: 7px 32px 7px 14px;
+  }
+  [dir=rtl] .ln .en { text-align: right; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 28px; }
 
   .picker { display: grid; gap: 12px; }
@@ -53,32 +80,44 @@
   #start {
     appearance: none; border: 0; cursor: pointer;
     width: 100%; padding: 22px; border-radius: 18px;
-    background: var(--accent); color: #0c0d10;
+    background: var(--accent); color: #111317;
     font: inherit; font-size: 20px; font-weight: 700;
     transition: transform 120ms ease, opacity 200ms ease;
   }
   #start:active { transform: scale(0.98); }
 
-  #now {
-    font-family: "Lora", Georgia, "Songti SC", serif;
-    font-size: clamp(24px, 7vw, 34px); line-height: 1.35;
-    min-height: 4.2em;
-    transition: opacity 260ms ease;
+  /* The transcript: earlier lines above, the newest large at the bottom.
+     It scrolls on its own, so listeners can read back without losing live. */
+  body.listening-page { height: 100dvh; min-height: 0; overflow: hidden; padding-bottom: 0; }
+  #log {
+    flex: 1; overflow-y: auto; overscroll-behavior: contain;
+    margin: 18px -24px 0; padding: 12px 24px 24px;
+    -webkit-mask-image: linear-gradient(transparent, #000 32px);
+            mask-image: linear-gradient(transparent, #000 32px);
   }
-  #now.waiting { color: var(--label-3); font-style: italic; }
-  /* CJK has no true italic; the browser would shear the glyphs instead. */
-  :lang(zh) #now.waiting { font-style: normal; }
-
-  /* The English it came from, so a bilingual listener can check the translation. */
-  #source {
-    margin-top: -14px;
-    color: var(--label-2); font-size: 16px; line-height: 1.45;
-    padding-left: 12px; border-left: 2px solid color-mix(in oklab, var(--accent) 55%, transparent);
+  #log .inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; }
+  .ln { padding: 8px 0 8px 14px; border-left: 3px solid transparent; transition: border-color 200ms ease; }
+  .ln.para { margin-top: 14px; }
+  .ln .tx { display: block; font-family: "Lora", Georgia, "Songti SC", serif;
+            font-size: 19px; line-height: 1.45; color: var(--label-2); }
+  .ln .en { direction: ltr; unicode-bidi: isolate; display: block; font-size: 13.5px; line-height: 1.4; color: var(--label-3); margin-top: 2px; }
+  .ln.latest .tx { font-size: clamp(24px, 6vw, 32px); line-height: 1.35; color: var(--label); }
+  .ln.latest .en { font-size: 15px; color: var(--label-2); }
+  .ln.speaking { border-left-color: var(--accent); }
+  .empty { color: var(--label-3); font-family: "Lora", Georgia, serif; font-style: italic;
+           font-size: clamp(22px, 6vw, 30px); line-height: 1.35; }
+  :lang(zh) .empty { font-style: normal; }
+  .bar { flex: none; max-width: 760px; width: 100%; margin: 0 auto; display: grid; gap: 12px;
+         padding: 14px 0 calc(env(safe-area-inset-bottom) + 20px); position: relative; }
+  #back {
+    position: absolute; top: -52px; left: 50%; transform: translateX(-50%);
+    appearance: none; border: 0; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600;
+    padding: 9px 16px; border-radius: 999px; background: var(--surface-2); color: var(--label);
+    box-shadow: 0 6px 18px rgba(0,0,0,.18); border: 1px solid var(--line) !important;
   }
-  #source:empty { display: none; }
   .status { display: flex; align-items: center; gap: 10px; color: var(--label-2); font-size: 14px; }
   .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--label-3); flex: none; }
-  .live .pulse { background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+  .live .pulse { background: linear-gradient(90deg, #5FB79A 0%, #5FB79A 58%, #E8B85A 80%, #E86A5A 100%); animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { .live .pulse { animation: none; } }
 
@@ -86,13 +125,19 @@
   [hidden] { display: none !important; }
 </style>
 </head>
-<body>
+<body{% if language %} class="listening-page"{% endif %}>
 <header>
-  <span class="brand">{{ app_name }}</span>
-  {% if language %}<span class="lang">{{ t.name or language }}</span>{% endif %}
+  <a class="brand" href="{{ home_url }}" aria-label="{{ app_name }}: all languages"><span class="mark" aria-hidden="true"></span>{{ app_name }}</a>
+  {% if language %}
+  <label class="switch"><span class="sr">Language</span>
+    <select id="switch" aria-label="Language">
+      {% for name in languages %}<option value="{{ link_for[name] }}"{% if name == language %} selected{% endif %}>{{ names[name] }}{% if name not in voiced %} · {{ t.textonly }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
 </header>
 
-<main>
+<main{% if language %} style="justify-content:flex-start;gap:0;min-height:0"{% endif %}>
 {% if not language %}
   <div class="picker">
     {% for name in languages %}
@@ -102,22 +147,34 @@
     {% endfor %}
   </div>
 {% else %}
-  <div id="now" class="waiting">{{ t.tap }}</div>
-  <div id="source" lang="en"></div>
-  <div class="status" id="status" hidden><span class="pulse"></span><span id="statusText"></span></div>
-  <button id="start" type="button">{{ t.start }}</button>
-  <p class="hint" id="hint">{{ t.hint }}</p>
+  <div id="log" role="log" aria-live="polite" aria-relevant="additions">
+    <div class="inner" id="lines"><p class="empty" id="empty">{{ t.waiting }}</p></div>
+  </div>
+  <div class="bar">
+    <button id="back" type="button" hidden>↓ {{ t.back }}</button>
+    <div class="status" id="status" hidden><span class="pulse"></span><span id="statusText"></span></div>
+    {% if has_voice %}<button id="start" type="button">{{ t.start }}</button>{% endif %}
+    <p class="hint" id="hint">{{ t.hint }} {{ t.earlier }}</p>
+  </div>
 {% endif %}
 </main>
 
 {% if language %}
 <script>
 const LANGUAGE = {{ language | tojson }};
+// Switch language straight away.
+document.getElementById("switch").addEventListener("change", (e) => {
+  location.href = e.target.value;
+});
+const HAS_VOICE = {{ has_voice | tojson }};
 const T = {{ t | tojson }};
-const api = `/api/speech/${encodeURIComponent(LANGUAGE.toLowerCase())}`;
+const API = {{ api_base | tojson }};   // "" when served by the engine itself
+const api = `${API}/api/speech/{{ voice_slug }}`;
 const player = new Audio();
 player.preload = "auto";
-const nowEl = document.getElementById("now");
+const linesEl = document.getElementById("lines");
+const logEl = document.getElementById("log");
+const backBtn = document.getElementById("back");
 const statusEl = document.getElementById("status");
 const statusText = document.getElementById("statusText");
 const startBtn = document.getElementById("start");
@@ -144,6 +201,7 @@ async function poll() {
   try {
     const res = await fetch(`${api}?after=${after}`, { cache: "no-store" });
     const body = await res.json();
+    if (body.live === false && body.latest == null) { setStatus(T.offline, false); return; }
     if (body.now != null) { serverNow = body.now; serverNowAt = performance.now(); }
     if (!started) { after = body.latest; return; }      // join live, not from history
     for (const clip of body.clips) {
@@ -164,9 +222,7 @@ function playNext() {
   playing = true;
   player.src = `${api}/${clip.seq}.wav`;
   player.play().catch(() => { playing = false; setStatus(T.resume, false); startBtn.hidden = false; });
-  nowEl.classList.remove("waiting");
-  nowEl.textContent = clip.text;
-  document.getElementById("source").textContent = clip.source || "";
+  markSpeaking(clip.source);
   const now = timelineNow();
   const behind = now == null ? null : Math.max(0, now - clip.said_end);
   setStatus(behind == null ? T.live : `${T.live} · ${T.behind.replace("{s}", behind.toFixed(0))}`, true);
@@ -178,19 +234,73 @@ function playNext() {
 player.addEventListener("ended", () => { playing = false; playNext(); });
 player.addEventListener("error", () => { playing = false; playNext(); });
 
-startBtn.addEventListener("click", async () => {
+if (startBtn) startBtn.addEventListener("click", async () => {
   // iOS only lets audio play after a tap; unlock the element with silence.
   player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=";
   try { await player.play(); } catch (e) {}
   started = true;
   startBtn.hidden = true;
   statusEl.hidden = false;
-  nowEl.textContent = T.listening;
   setStatus(T.waiting, true);
 });
 
-poll();
-setInterval(poll, 600);
+// --- Transcript: everything said so far, readable with or without audio ---
+const transcriptApi = `${API}/api/transcript/{{ language | lower | replace(" ", "-") }}`;
+let lastSeq = 0;
+let followLive = true;          // false once the listener scrolls up to read back
+
+function atBottom() { return logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 48; }
+function toBottom(smooth) { logEl.scrollTo({ top: logEl.scrollHeight, behavior: smooth ? "smooth" : "auto" }); }
+
+logEl.addEventListener("scroll", () => {
+  followLive = atBottom();
+  backBtn.hidden = followLive;
+}, { passive: true });
+backBtn.addEventListener("click", () => { followLive = true; backBtn.hidden = true; toBottom(true); });
+
+function addLine(line) {
+  const p = document.createElement("p");
+  p.className = "ln" + (line.paragraph_break ? " para" : "");
+  p.dataset.source = line.source;
+  const tx = document.createElement("span"); tx.className = "tx"; tx.textContent = line.text || line.source;
+  const en = document.createElement("span"); en.className = "en"; en.lang = "en"; en.textContent = line.source;
+  p.append(tx, en);
+  linesEl.append(p);
+}
+
+async function pollTranscript() {
+  try {
+    const res = await fetch(`${transcriptApi}?after=${lastSeq}`, { cache: "no-store" });
+    const body = await res.json();
+    if (body.live === false && !body.lines) {           // no service running right now
+      const empty = document.getElementById("empty");
+      if (empty) empty.textContent = T.offline;
+      return;
+    }
+    if (document.getElementById("empty")?.textContent === T.offline) document.getElementById("empty").textContent = T.waiting;
+    if (body.latest < lastSeq) { linesEl.replaceChildren(); lastSeq = 0; return; }   // server restarted
+    if (!body.lines.length) return;
+    document.getElementById("empty")?.remove();
+    linesEl.querySelector(".ln.latest")?.classList.remove("latest");
+    body.lines.forEach(addLine);
+    lastSeq = body.lines[body.lines.length - 1].seq;
+    linesEl.lastElementChild.classList.add("latest");
+    if (followLive) toBottom(false);
+  } catch (e) {}
+}
+
+function markSpeaking(source) {
+  linesEl.querySelectorAll(".ln.speaking").forEach((el) => el.classList.remove("speaking"));
+  const all = [...linesEl.querySelectorAll(".ln")];
+  for (let i = all.length - 1; i >= Math.max(0, all.length - 40); i--) {
+    if (all[i].dataset.source === source) { all[i].classList.add("speaking"); return; }
+  }
+}
+
+pollTranscript();
+setInterval(pollTranscript, 1500);
+
+if (HAS_VOICE) { poll(); setInterval(poll, 600); }
 </script>
 {% endif %}
 </body>

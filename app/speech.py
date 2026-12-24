@@ -139,6 +139,44 @@ def _synthesize_kokoro(text, voice, rate):
     return buffer.getvalue(), len(pcm) / 24000
 
 
+_melo = {}
+_melo_lock = threading.Lock()
+
+
+def _melo_worker(language):
+    """Start (once) the MeloTTS worker for `language`, e.g. "KR". Returns the process."""
+    worker = _melo.get(language)
+    if worker is not None and worker.poll() is None:
+        return worker
+    script = Path(__file__).resolve().parent.parent / "scripts" / "melo_worker.py"
+    worker = subprocess.Popen([config.MELO_PYTHON, str(script), language],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    line = worker.stdout.readline()
+    while line and not line.lstrip().startswith("{"):
+        line = worker.stdout.readline()
+    if '"ready"' not in line:
+        raise RuntimeError(f"MeloTTS {language} worker did not start")
+    print(f"[speech] MeloTTS {language} ready")
+    _melo[language] = worker
+    return worker
+
+
+def _synthesize_melo(text, voice, rate):
+    """Render with MeloTTS through its worker process. Returns (bytes, seconds)."""
+    with _melo_lock, tempfile.NamedTemporaryFile(suffix=".wav") as out:
+        worker = _melo_worker(voice)
+        speed = config.KOKORO_SPEED * rate / config.SPEECH_BASE_RATE
+        worker.stdin.write(json.dumps({"text": text, "out": out.name, "speed": speed}) + "\n")
+        worker.stdin.flush()
+        line = worker.stdout.readline()
+        while line and not line.lstrip().startswith("{"):
+            line = worker.stdout.readline()
+        answer = json.loads(line or '{"ok": false, "error": "worker exited"}')
+        if not answer.get("ok"):
+            raise RuntimeError(f"MeloTTS: {answer.get('error')}")
+        return Path(out.name).read_bytes(), answer["seconds"]
+
+
 class Channel:
     """One language's voice: a queue, a worker, and the clips it produced."""
 
@@ -167,7 +205,9 @@ class Channel:
         backlog = self._busy_until - self._now(end)
         rate = config.SPEECH_BASE_RATE if by_tempo else choose_rate(backlog)
         began = time.monotonic()
-        data, seconds = self._synthesize(text, self.voice, rate)
+        # Some languages take longer to say the same thing (Hindi, Korean);
+        # their voices start a little faster so they don't fall behind.
+        data, seconds = self._synthesize(text, self.voice, rate * config.VOICE_SPEED.get(self.language, 1.0))
         tempo = 1.0
         if by_tempo:
             # Measured after synthesis, so the factor reflects the backlog the
@@ -259,7 +299,21 @@ def start():
         voice = voices.get(language)
         if voice and language not in _channels:
             _channels[language] = Channel(language, voice, synthesize=synthesize).start()
+    if kokoro and config.MELO_PYTHON:
+        for language, voice in config.MELO_VOICES.items():
+            if language in config.TARGET_LANGS and language not in _channels:
+                _channels[language] = Channel(language, voice, synthesize=_synthesize_melo).start()
+                # Load it now (about 20 s), not on the first sentence.
+                threading.Thread(target=_warm_melo, args=(voice,), daemon=True).start()
     return list(_channels)
+
+
+def _warm_melo(voice):
+    try:
+        with _melo_lock:
+            _melo_worker(voice)
+    except Exception as error:
+        print(f"[speech] MeloTTS failed to start: {error}")
 
 
 def speak(text, translations, start, end):

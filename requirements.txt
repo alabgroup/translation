@@ -4,4 +4,5 @@ argostranslate
 sounddevice
 flask
 waitress
+opencc-python-reimplemented   # Traditional Chinese
 sacrebleu   # eval_translation.py only

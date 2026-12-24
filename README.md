@@ -96,8 +96,10 @@ a laptop at the sound desk, a phone, or a Chrome tab playing a recording.
 1. Open the front address (shown in the *Deploy to the cloud* workflow's
    summary) at `/host`, enter the host PIN and press **Start the service**.
    The server takes a minute or two to wake up.
-2. Press **Start with this device's microphone** (or **Share audio from a
-   browser tab** on desktop Chrome/Edge). Keep the page open.
+2. Choose the audio input (a sound desk, microphone or virtual device) and
+   press **Use this input** (or **Share tab audio** on desktop Chrome/Edge).
+   Keep the page open. It shows the words going out in every language; click
+   one to show it on screen, as the captions on the video stream (OBS).
 3. Listeners open janetlee.me/passage. OBS uses `<front address>/display/active`.
 4. Press **Stop** when it ends. The server shuts itself down 15 minutes after
    the audio stops, so a forgotten Stop costs little.
@@ -161,8 +163,9 @@ the OBS overlay on the right.
 
 ## Tuning during a service
 
-The control page carries sliders for the settings worth adjusting against a real
-room. They apply immediately - the capture loop re-reads them every 100 ms block
+The control page and the host page (`/host`) carry sliders for the settings worth
+adjusting against a real room. Changes last until Passage restarts; in the cloud,
+that is each time the server turns off. They apply immediately - the capture loop re-reads them every 100 ms block
 and the overlay picks them up on its next poll, so nothing restarts.
 
 | Slider | Effect |
@@ -170,7 +173,9 @@ and the overlay picks them up on its next poll, so nothing restarts.
 | Pause before a phrase ends | The main latency dial. Shorter reacts faster but chops sentences mid-clause, and Argos translates fragments noticeably worse |
 | Silence threshold | Set just above the room's noise floor, watching the meter. Too low and phrases never finalize; too high and quiet speech is cut off |
 | Shortest phrase kept | Lower to catch short responses. "Amen" alone is roughly 0.4 s of speech |
-| Longest phrase before a forced cut | Caps worst-case delay for a speaker who does not pause |
+| Longest phrase before a cut | Caps worst-case delay for a speaker who does not pause |
+| Most words in one line | How long an unfinished sentence may grow while it is joined to what follows. Reaching it sends the line as it is; no words are dropped. Checked as each phrase arrives, so a line can run over |
+| Longest wait to finish | An unfinished sentence goes out anyway after this long |
 | Lines on the overlay | How much history stays on screen |
 | Clear overlay after silence | Fades out after this long with no speech; 0 never clears. Default 60s — short values blank the panel during ordinary pauses, which reads as a fault |
 | Text size | Overlay text, in percent of canvas height |

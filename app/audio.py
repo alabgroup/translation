@@ -41,6 +41,10 @@ REPLAY_SECONDS = None               # How much to play; None plays to the end.
 # a laptop at the booth, a phone, or a Chrome tab playing a video. It is what
 # lets Passage run on a server with no microphone of its own.
 BROWSER = "browser"
+
+# Set just before each utterance is yielded: True when the speaker paused,
+# False when the utterance hit its length limit mid-flow.
+last_cut_was_pause = True
 _browser_sink = None                # The open _BrowserStream, if any.
 _browser_last = None                # time.monotonic() of the last audio received.
 BROWSER_ACTIVE_SECONDS = 15.0       # Counts as "live" this long after the last audio.
@@ -352,6 +356,10 @@ def _capture(device, stop_event):
             )
             if should_cut:
                 if buffered_frames >= min_frames:
+                    # Whether the speaker actually paused, or the length limit
+                    # forced the cut mid-flow. Read by run.py's audio loop.
+                    global last_cut_was_pause
+                    last_cut_was_pause = trailing_silence >= silence_blocks_needed
                     yield finish()
                 buffered, buffered_frames, trailing_silence = [], 0, 0
 

@@ -1,0 +1,41 @@
+# Does MeloTTS (Korean voice) install and run on a Modal GPU? See scripts/modal_melo_probe.py.
+name: Melo probe
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/modal_melo_probe.py
+      - scripts/melo_worker.py
+      - .github/workflows/melo-probe.yml
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Probe
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          set -o pipefail
+          pip install -q modal
+          PYTHONUNBUFFERED=1 modal run scripts/modal_melo_probe.py 2>&1 | grep -v '^\s*$' | tail -150
+      - name: Publish clips to the melo-probe-results branch
+        if: always()
+        run: |
+          mkdir -p melo-probe && cd melo-probe
+          git init -q -b melo-probe-results
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q --allow-empty -m "Melo probe from ${GITHUB_SHA::7} (run ${GITHUB_RUN_ID})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" melo-probe-results

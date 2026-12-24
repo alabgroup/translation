@@ -225,10 +225,16 @@ class Translator:
         """Return {language name: translated text} for one line of source text."""
         with self._lock:
             active = list(self._translations.items())
-        return {
+        out = {
             name: _apply_fixes(name, translation.translate(text))
             for name, translation in active
         }
+        for name, (base, conversion, _code) in config.DERIVED_LANGS.items():
+            if out.get(base):
+                converted = _convert(conversion, out[base])
+                if converted is not None:
+                    out[name] = converted
+        return out
 
 
 def _warm_up_refreshing(code, translation):
@@ -247,3 +253,23 @@ def _apply_fixes(language, text):
     for pattern, replacement in config.TRANSLATION_FIXES.get(language, ()):
         text = re.sub(pattern, replacement, text)
     return text
+
+
+_converters = {}
+
+
+def _convert(conversion, text):
+    """Convert script with OpenCC (e.g. Simplified to Traditional Chinese).
+
+    Returns None if OpenCC is not installed, so the language is simply left
+    out rather than failing the line.
+    """
+    if conversion not in _converters:
+        try:
+            from opencc import OpenCC
+            _converters[conversion] = OpenCC(conversion)
+        except ImportError:
+            print("[translate] opencc not installed - pip install opencc-python-reimplemented")
+            _converters[conversion] = None
+    converter = _converters[conversion]
+    return converter.convert(text) if converter else None

@@ -606,3 +606,38 @@ def test_three_dots_at_the_very_end_are_kept_if_nothing_follows(merging):
     buffer.flush()
 
     assert emitted.texts == ["And then it was going to be some nano..."]
+
+
+# --- a chunk cut by the length limit, not by a pause ---
+
+def test_a_forced_cut_holds_its_last_sentence_and_sends_the_rest(merging):
+    buffer, emitted = make_buffer(check_lock=True)
+
+    buffer.add("God gave Isaac to Abraham. And in this story.", 0.0, 8.0, paused=False)
+    assert [c[0] for c in emitted.calls] == ["God gave Isaac to Abraham."]
+
+    buffer.add("Abraham has him do the most important task.", 8.0, 12.0)
+    assert emitted.calls[-1][0] == "And in this story Abraham has him do the most important task."
+    assert emitted.calls[-1][2] == 12.0
+
+
+def test_a_forced_cut_that_is_one_sentence_is_held_whole(merging):
+    buffer, emitted = make_buffer()
+
+    buffer.add("And so the Lord said unto his servant.", 0.0, 8.0, paused=False)
+    assert emitted.calls == []
+    buffer.add("Moses go down.", 8.0, 10.0)
+    assert emitted.calls == [("And so the Lord said unto his servant Moses go down.", 0.0, 10.0)]
+
+
+def test_a_held_guess_keeps_its_full_stop_if_nothing_follows(merging, monkeypatch):
+    buffer, emitted = make_buffer()
+    buffer.add("That is the end.", 0.0, 8.0, paused=False)
+    buffer.flush()
+    assert emitted.calls == [("That is the end.", 0.0, 8.0)]
+
+
+def test_a_pause_still_sends_everything_at_once(merging):
+    buffer, emitted = make_buffer()
+    buffer.add("God gave Isaac to Abraham. And in this story.", 0.0, 8.0, paused=True)
+    assert [c[0] for c in emitted.calls] == ["God gave Isaac to Abraham. And in this story."]

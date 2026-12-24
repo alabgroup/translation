@@ -47,7 +47,7 @@ CPU_UPGRADE_SUSTAINED_CHECKS = 6   # ~60s of calm before trusting it is over.
 # and join it to what follows before translating.
 MERGE_INCOMPLETE_SENTENCES = True
 SENTENCE_ENDINGS = ".?!\u2026\u3002\uff1f\uff01"
-MAX_HOLD_SECONDS = 6.0       # Emit a held fragment anyway after this long.
+MAX_HOLD_SECONDS = 10.0      # Emit a held fragment anyway after this long (one chunk plus transcription).
 MAX_MERGED_WORDS = 60        # Never let a merged sentence grow past this.
 
 # Biases Whisper toward names and terms it would otherwise mishear. This is a
@@ -102,6 +102,19 @@ PARAGRAPH_GAP_SECONDS = 3.0
 TARGET_LANGS = {
     "Spanish": "es",
     "Chinese": "zh",
+    "Portuguese": "pt",
+    "French": "fr",
+    "Korean": "ko",
+    "Arabic": "ar",
+    "Hindi": "hi",
+}
+
+# Languages made from another language's translation rather than translated
+# separately: name -> (made from, OpenCC conversion, page code).
+# Traditional Chinese uses Taiwan wording (s2twp); "s2hk" would suit Hong Kong.
+# It plays the Chinese (Mandarin) voice, since the words spoken are the same.
+DERIVED_LANGS = {
+    "Traditional Chinese": ("Chinese", "s2twp", "zh-tw"),
 }
 # Portuguese is installed and configured below; add "Portuguese": "pt" back
 # here to bring it on screen again.
@@ -109,26 +122,37 @@ TARGET_LANGS = {
 # --- Live-tunable settings ---
 # Exposed as sliders on the control page and changed while the service runs.
 # Bounds are enforced server-side; anything not listed here needs a restart.
+# `group` is the heading a setting sits under on the host page.
 TUNABLE = {
     "SILENCE_SECONDS": dict(
-        label="Pause before a phrase ends", unit="s", min=0.2, max=2.5, step=0.05,
+        group="Where lines are cut", label="Pause before a phrase ends", unit="s", min=0.2, max=2.5, step=0.05,
         help="Shorter reacts faster but chops sentences, which translates worse."),
     "SILENCE_RMS": dict(
-        label="Silence threshold", unit="", min=0.001, max=0.08, step=0.001,
+        group="What counts as speech", label="Silence threshold", unit="", min=0.001, max=0.08, step=0.001,
         help="Set just above the room's noise floor. Watch the meter."),
     "MIN_UTTERANCE_SECONDS": dict(
-        label="Shortest phrase kept", unit="s", min=0.2, max=3.0, step=0.1,
+        group="What counts as speech", label="Shortest phrase kept", unit="s", min=0.2, max=3.0, step=0.1,
         help="Lower this to catch short responses like 'Amen'."),
     "MAX_UTTERANCE_SECONDS": dict(
-        label="Longest phrase before a forced cut", unit="s", min=3, max=30, step=1,
-        help="Caps the worst-case delay for a speaker who never pauses."),
+        group="Where lines are cut", label="Longest phrase before a cut", unit="s", min=3, max=30, step=1,
+        help="Caps the delay for a speaker who never pauses. On a real sermon, "
+             "8 s gave lines of about 26 words and 12 s about 36."),
+    "MAX_MERGED_WORDS": dict(
+        group="Where lines are cut", label="Most words in one line", unit="words", min=10, max=100, step=1,
+        help="An unfinished sentence is held and joined to what follows until it "
+             "reaches this many words, then sent as it is. No words are dropped. Checked as each "
+             "phrase arrives, so a line can run over."),
+    "MAX_HOLD_SECONDS": dict(
+        group="Where lines are cut", label="Longest wait to finish", unit="s", min=1, max=20, step=0.5,
+        help="An unfinished sentence goes out anyway after this long. Shorter is "
+             "quicker but translates more half sentences."),
     "VISIBLE_LINES": dict(
-        label="Lines on the overlay", unit="", min=1, max=12, step=1),
+        group="On-screen captions (OBS)", label="Lines on the overlay", unit="", min=1, max=12, step=1),
     "CLEAR_SUBTITLES_AFTER_SECONDS": dict(
-        label="Clear overlay after silence", unit="s", min=0, max=300, step=5,
+        group="On-screen captions (OBS)", label="Clear overlay after silence", unit="s", min=0, max=300, step=5,
         help="Fades out after this long with no speech. 0 never clears."),
     "FONT_SIZE_VH": dict(
-        label="Text size", unit="vh", min=1.5, max=8.0, step=0.1),
+        group="On-screen captions (OBS)", label="Text size", unit="vh", min=1.5, max=8.0, step=0.1),
 }
 
 # --- Translation corrections ---
@@ -168,7 +192,12 @@ LANGUAGE_COLORS = {
     "Source":     "#8E9AAF",   # Granite
     "Spanish":    "#E8875A",   # Sorrento Tangerine
     "Chinese":    "#5FB79A",   # Eucalyptus
-    "Portuguese": "#A896E8",   # Luberon Lavender (inactive)
+    "Portuguese": "#A896E8",   # Luberon Lavender
+    "French":     "#5B8FD9",   # Riviera Blue
+    "Korean":     "#D9647A",   # Camellia
+    "Arabic":     "#C9A24A",   # Saffron
+    "Hindi":      "#D98A3F",   # Marigold
+    "Traditional Chinese": "#3FA68F",   # Jade
 }
 LANGUAGE_COLOR_FALLBACK = "#8E9AAF"
 
@@ -219,11 +248,27 @@ SPEECH_SAMPLE_RATE = 22050
 # voice model that sounds far more natural; it needs the kokoro package, so run
 # with .venv-tts (see scripts/speak_live.py --engine kokoro).
 SPEECH_ENGINE = os.environ.get("PASSAGE_SPEECH_ENGINE", "say")
-KOKORO_SPEED = 1.15                    # Kokoro's natural pace reads slow for a sermon.
+KOKORO_SPEED = 1.2                     # Kokoro's natural pace reads slow for a sermon; 1.2 leaves headroom with six voices.
+# Extra speed per language, on top of KOKORO_SPEED. Measured on the 2026-12-06
+# sermon (A10G): Hindi's voice ran 1.13x and Korean's 1.19x as long as the
+# speaker, so they fell behind and skipped 20-29% of sentences; the others
+# ran 0.85-0.90x. These bring both to about 0.95x.
+VOICE_SPEED = {"Hindi": 1.2, "Korean": 1.4}   # Korean at 1.25 still ran 1.03x (MeloTTS speed is not linear).
 KOKORO_VOICES = {
     "Spanish": ("e", "em_alex"),       # male
     "Chinese": ("z", "zm_yunjian"),    # male, Mandarin
+    "Portuguese": ("p", "pm_alex"),    # male, Brazilian
+    "French": ("f", "ff_siwis"),       # female: Kokoro's only French voice
+    "Hindi": ("h", "hm_omega"),        # male
+    # Korean and Arabic: Kokoro has no voice for them. Korean uses MeloTTS
+    # (MELO_VOICES); Arabic is text only (captions and the listener transcript).
 }
+
+# Voices from MeloTTS, for languages Kokoro lacks. MeloTTS needs older
+# libraries than Kokoro, so it runs in its own virtualenv as a worker process
+# (scripts/melo_worker.py); PASSAGE_MELO_PYTHON points at that venv's python.
+MELO_VOICES = {"Korean": "KR"}     # female: MeloTTS's only Korean voice
+MELO_PYTHON = os.environ.get("PASSAGE_MELO_PYTHON") or None
 # Words per minute for `say`. The voice speeds up from BASE toward MAX as the
 # listener falls behind: natural pace below CATCHUP_START seconds of backlog,
 # full speed at CATCHUP_FULL.
@@ -247,18 +292,70 @@ SPEECH_SAVE_CLIPS = False       # Also write each clip to output/<run>/speech/ (
 # to English.
 LISTEN_STRINGS = {
     "Spanish": dict(name="Español", start="Empezar a escuchar", tap="Toca abajo para empezar.",
-                    listening="Escuchando…", waiting="Escuchando — esperando al predicador",
-                    live="En vivo", behind="{s} s detrás del predicador",
+                    listening="Escuchando…", waiting="Escuchando — esperando a quien habla",
+                    live="En vivo", behind="{s} s detrás de quien habla",
                     resume="Toca para continuar", reconnecting="Reconectando…",
-                    hint="Usa audífonos: también oirás al predicador en la sala."),
+                    hint="Si estás en la sala, usa audífonos.", earlier="Desliza hacia arriba para leer lo anterior.", back="Volver a en vivo", offline="Todavía no está en vivo. Deja esta página abierta: se conecta sola."),
     "Chinese": dict(name="中文", start="开始收听", tap="点击下方开始。",
                     listening="正在收听…", waiting="正在收听 — 等待讲员",
                     live="直播中", behind="比讲员慢 {s} 秒",
                     resume="点击继续", reconnecting="正在重新连接…",
-                    hint="请戴耳机——你也会听到现场讲员的声音。"),
+                    hint="如果你在现场，请戴耳机。", earlier="向上滑动可查看之前的内容。", back="回到直播", offline="现在还没有开始直播。保持此页面打开，开始后会自动连接。"),
 }
+LISTEN_STRINGS.update({
+    "Portuguese": dict(name="Português", start="Começar a ouvir", tap="Toque abaixo para começar.",
+                       listening="Ouvindo…", waiting="Ouvindo — esperando quem fala",
+                       live="Ao vivo", behind="{s} s atrás de quem fala",
+                       resume="Toque para continuar", reconnecting="Reconectando…",
+                       hint="Se estiver no local, use fones de ouvido.",
+                       earlier="Deslize para cima para ler o que foi dito antes.", back="Voltar ao vivo", offline="Ainda não está ao vivo. Deixe esta página aberta: ela se conecta sozinha.",
+                       textonly="Somente texto"),
+    "French": dict(name="Français", start="Commencer l'écoute", tap="Touchez ci-dessous pour commencer.",
+                   listening="Écoute…", waiting="Écoute — en attente de l'orateur",
+                   live="En direct", behind="{s} s de retard sur l'orateur",
+                   resume="Touchez pour reprendre", reconnecting="Reconnexion…",
+                   hint="Sur place, utilisez des écouteurs.",
+                   earlier="Faites défiler vers le haut pour relire.", back="Revenir au direct", offline="Pas encore en direct. Laissez cette page ouverte : elle se connecte toute seule.",
+                   textonly="Texte seulement"),
+    "Korean": dict(name="한국어", start="듣기 시작", tap="아래를 눌러 시작하세요.",
+                   listening="듣는 중…", waiting="말씀을 기다리는 중",
+                   live="실시간", behind="{s}초 지연",
+                   resume="눌러서 계속", reconnecting="다시 연결 중…",
+                   hint="현장에 계시면 이어폰을 사용하세요.",
+                   earlier="위로 스크롤하면 이전 내용을 볼 수 있습니다.", back="실시간으로 돌아가기", offline="아직 시작되지 않았습니다. 이 페이지를 열어 두면 자동으로 연결됩니다.",
+                   textonly="자막만"),
+    "Arabic": dict(name="العربية", start="ابدأ الاستماع", tap="اضغط أدناه للبدء.",
+                   listening="جارٍ الاستماع…", waiting="في انتظار المتحدث",
+                   live="مباشر", behind="متأخر {s} ث",
+                   resume="اضغط للمتابعة", reconnecting="جارٍ إعادة الاتصال…",
+                   hint="النص فقط، بدون صوت.",
+                   earlier="مرّر لأعلى لقراءة ما قيل سابقًا.", back="العودة إلى البث المباشر", offline="لم يبدأ البث بعد. اترك هذه الصفحة مفتوحة وستتصل تلقائيًا.",
+                   textonly="نص فقط"),
+    "Hindi": dict(name="हिन्दी", start="सुनना शुरू करें", tap="शुरू करने के लिए नीचे टैप करें।",
+                  listening="सुन रहे हैं…", waiting="सुन रहे हैं — वक्ता की प्रतीक्षा",
+                  live="लाइव", behind="वक्ता से {s} सेकंड पीछे",
+                  resume="जारी रखने के लिए टैप करें", reconnecting="फिर से जुड़ रहे हैं…",
+                  hint="अगर आप वहीं मौजूद हैं, तो ईयरफ़ोन लगाएँ।",
+                  earlier="पहले कही गई बातें पढ़ने के लिए ऊपर स्क्रॉल करें।", back="लाइव पर लौटें",
+                  offline="अभी लाइव नहीं है। यह पेज खुला रखें: यह अपने आप जुड़ जाएगा।",
+                  textonly="केवल टेक्स्ट"),
+    "Traditional Chinese": dict(name="繁體中文", start="開始收聽", tap="點擊下方開始。",
+                  listening="正在收聽…", waiting="正在收聽 — 等待講者",
+                  live="直播中", behind="比講者慢 {s} 秒",
+                  resume="點擊繼續", reconnecting="正在重新連線…",
+                  hint="如果你在現場，請戴耳機。",
+                  earlier="向上滑動可查看之前的內容。", back="回到直播",
+                  offline="現在還沒有開始直播。保持此頁面開啟，開始後會自動連線。",
+                  textonly="僅文字"),
+})
+for _strings in LISTEN_STRINGS.values():
+    _strings.setdefault("textonly", "Text only")
+
 LISTEN_STRINGS_DEFAULT = dict(name=None, start="Start listening", tap="Tap below to start listening.",
                               listening="Listening…", waiting="Listening — waiting for the speaker",
                               live="Live", behind="{s}s behind the speaker",
                               resume="Tap start to resume", reconnecting="Reconnecting…",
-                              hint="Use earbuds — you'll hear the speaker in the room too.")
+                              hint="In the room? Use earbuds.",
+                              earlier="Scroll up to read what was said earlier.", back="Back to live",
+                              textonly="Text only",
+                              offline="Not live yet. Leave this page open: it connects by itself.")

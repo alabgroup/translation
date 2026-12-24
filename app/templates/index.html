@@ -692,7 +692,7 @@
   let defaults = null;
   function buildTuning(spec) {
     if (defaults === null)
-      defaults = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.value]));
+      defaults = Object.fromEntries(Object.entries(spec).map(([k, v]) => [k, v.default]));
     tuning.replaceChildren(...Object.entries(spec).map(([name, s]) => {
       const wrap = document.createElement("div"); wrap.className = "tune";
       const head = document.createElement("div"); head.className = "tune-head";
