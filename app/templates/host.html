@@ -80,7 +80,7 @@
   .live body { background: var(--canvas); font-size: 13.5px; line-height: 1.45; font-variant-numeric: tabular-nums; }
   .live body::before { content: none; }
   .live ::selection { background: color-mix(in oklab, var(--accent) 45%, transparent); }
-  .live :is(button, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .live :is(button, input, select, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .side { padding: 20px 20px 16px; }
   .top { display: flex; align-items: center; gap: 4px; }
@@ -101,6 +101,11 @@
   @keyframes pulse { 50% { opacity: .45; } }
   #detail { margin: 2px 0 0 20px; font-size: 12px; color: var(--label-2); }
   .live .meter { height: 6px; border-radius: 3px; margin: 11px 0 13px; }
+  #input { width: 100%; font: inherit; font-size: 12.5px; padding: 7px 28px 7px 10px; margin-bottom: 8px; text-overflow: ellipsis;
+    color: var(--label); border: 1px solid var(--line); border-radius: 9px; appearance: none; cursor: pointer;
+    background: linear-gradient(45deg, transparent 50%, var(--label-2) 50%) calc(100% - 15px) 53% / 5px 5px no-repeat,
+                linear-gradient(135deg, var(--label-2) 50%, transparent 50%) calc(100% - 10px) 53% / 5px 5px no-repeat, var(--surface-2); }
+  #input:disabled { opacity: .55; cursor: default; }
   .send-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
   .live .btn { width: auto; flex: 1 1 auto; margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 12.5px; font-weight: 600; white-space: nowrap;
     color: #17110d; background: linear-gradient(145deg, color-mix(in oklab, var(--accent) 88%, white 14%), color-mix(in oklab, var(--accent) 92%, black 10%));
@@ -196,7 +201,9 @@
     .tune-group { padding-top: 2px; font-size: 11px; line-height: 1.3; }
     .tune input { height: 13px; }
   }
+  @media (min-width: 1000px) and (max-height: 660px) { .tune-group { display: none; } }
   @media (max-width: 999px) {
+    #input { font-size: 16px; padding-block: 11px; }
     .console { display: flex; flex-direction: column;
       background: radial-gradient(130% 380px at 12% -60px, color-mix(in oklab, var(--accent) 20%, transparent), transparent 70%); }
     .side { display: contents; }
@@ -246,8 +253,9 @@
         <p id="detail">Nothing is being sent yet.</p>
       </div>
       <div class="meter" aria-hidden="true"><i id="level"></i></div>
+      <select id="input" aria-label="Audio input device"></select>
       <div class="send-buttons">
-        <button class="btn" id="mic">Use microphone</button>
+        <button class="btn" id="mic">Use this input</button>
         <button class="btn alt" id="tab" hidden>Share tab audio</button>
         <button class="btn stop" id="stop" hidden>Stop</button>
         <button class="btn alt" id="end" hidden>End service</button>
@@ -289,7 +297,8 @@
 <div class="card pop" id="tips" popover>
   <h2>Tips</h2>
   <ol>
-    <li>Plug this device into the sound desk's output if you can. A microphone in the room works too, but sounds worse.</li>
+    <li>Plug this device into the sound desk's output if you can, and choose it in the input list. A microphone in the room works too, but sounds worse.</li>
+    <li>The list has every input this computer has, including virtual ones such as BlackHole or NDI. You can change it while live.</li>
     <li>Keep this page open and the device awake and plugged in. Closing it stops the translation.</li>
     <li>Click a language's words to put that language on the OBS captions. Listeners' phones aren't affected.</li>
     <li>The names above the words show or hide a language on this screen only.</li>
@@ -309,7 +318,7 @@ document.querySelectorAll("ul.links button").forEach((b) => b.addEventListener("
 
 const RATE = 16000, SEND_MS = 250;
 const $ = (id) => document.getElementById(id);
-let ctx = null, stream = null, node = null, wakeLock = null;
+let ctx = null, stream = null, source = null, node = null, wakeLock = null;
 let pending = [], pendingLen = 0, inFlight = false, sentSeconds = 0, failures = 0, started = 0;
 
 // Downsamples whatever rate the device records at to 16 kHz with a box
@@ -342,7 +351,7 @@ async function begin(getStream) {
   try {
     stream = await getStream();
   } catch (e) {
-    setState("Couldn't get audio", "bad", e.message || String(e));
+    setState("Couldn't get audio", "bad", audioProblem(e));
     return;
   }
   if (!stream.getAudioTracks().length) {
@@ -355,7 +364,7 @@ async function begin(getStream) {
   await ctx.audioWorklet.addModule(url);
   node = new AudioWorkletNode(ctx, "down");
   node.port.onmessage = (e) => onSamples(e.data);
-  ctx.createMediaStreamSource(stream).connect(node);
+  source = ctx.createMediaStreamSource(stream); source.connect(node);
   stream.getAudioTracks()[0].addEventListener("ended", stop);
   try { wakeLock = await navigator.wakeLock?.request("screen"); } catch (e) {}
   started = Date.now(); sentSeconds = 0; failures = 0;
@@ -418,7 +427,7 @@ async function flush() {
 function stop() {
   stream?.getTracks().forEach((t) => t.stop());
   node?.disconnect(); ctx?.close(); wakeLock?.release?.();
-  stream = node = ctx = wakeLock = null; pending = []; pendingLen = 0;
+  stream = source = node = ctx = wakeLock = null; $("input").disabled = false; pending = []; pendingLen = 0;
   $("level").style.width = "0";
   $("mic").hidden = false; $("tab").hidden = !navigator.mediaDevices?.getDisplayMedia; $("stop").hidden = true;
   setState("Not sending", "", "Stopped. Listeners will see that the service has ended.");
@@ -620,8 +629,81 @@ async function pollWords() {
 pollWords();
 
 const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-$("mic").onclick = () => begin(() => navigator.mediaDevices.getUserMedia({ audio: raw }));
-$("tab").onclick = () => begin(() => navigator.mediaDevices.getDisplayMedia({ video: true, audio: raw }));
+$("mic").onclick = async () => { await begin(openInput); listInputs(); };
+$("tab").onclick = async () => {
+  await begin(() => navigator.mediaDevices.getDisplayMedia({ video: true, audio: raw }));
+  $("input").disabled = !!stream;       // the list doesn't apply to a shared tab
+};
+
+// Which input to listen to. The choice is remembered on this device, and asked
+// for exactly: if it's unplugged the host is told, never quietly switched to
+// the laptop's own microphone.
+let chosen = { id: "", label: "" };
+try { chosen = { ...chosen, ...JSON.parse(localStorage.getItem("passage-input") || "{}") }; } catch (e) {}
+const openInput = () => navigator.mediaDevices.getUserMedia(
+  { audio: { ...raw, ...(chosen.id && { deviceId: { exact: chosen.id } }) } });
+
+function audioProblem(e) {
+  if (e.name === "NotAllowedError") return "This browser isn't allowed to use it. Allow it from the address bar, then try again.";
+  if (e.name === "OverconstrainedError" || e.name === "NotFoundError")
+    return `${chosen.label || "That input"} isn't connected. Plug it in or choose another.`;
+  if (e.name === "NotReadableError") return "Another app may be using that input.";
+  return e.message || String(e);
+}
+
+async function listInputs() {
+  const all = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) || []).filter((d) => d.kind === "audioinput");
+  // Browsers hide the names until the page has been allowed to use audio once.
+  const named = all.some((d) => d.label);
+  const inputs = all.filter((d) => d.label && !["default", "communications"].includes(d.deviceId));
+  // Browsers can give the same device a new id between visits: go by its name.
+  if (chosen.id && !inputs.some((d) => d.deviceId === chosen.id)) {
+    const same = inputs.filter((d) => d.label === chosen.label);
+    if (same.length === 1) chosen = { id: same[0].deviceId, label: chosen.label };
+  }
+  const usual = all.find((d) => d.deviceId === "default")?.label.replace(/^Default - /, "");
+  const options = [new Option(usual ? `Default: ${usual}` : "Default input", "")];
+  for (const d of inputs) options.push(new Option(d.label, d.deviceId));
+  if (chosen.id && !inputs.some((d) => d.deviceId === chosen.id))
+    options.push(new Option((chosen.label || "Last used input") + (named ? " (not connected)" : ""), chosen.id));
+  if (!named) options.push(new Option("Show all inputs…", "?"));
+  $("input").replaceChildren(...options);
+  $("input").value = chosen.id;
+}
+
+$("input").onchange = async () => {
+  const pick = $("input").value, before = chosen;
+  if (pick === "?") {
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); }
+    catch (e) { setState("Couldn't list the inputs", "bad", audioProblem(e)); }
+    return listInputs();
+  }
+  chosen = { id: pick, label: pick ? $("input").selectedOptions[0].text.replace(/ \(not connected\)$/, "") : "" };
+  if (stream) {
+    // Live: open the new input before letting go of the old, so a bad choice
+    // never cuts the service off.
+    $("input").disabled = true;
+    let next = null;
+    try {
+      next = await openInput();
+      if (!ctx) throw new Error("Stopped");
+      const nextSource = ctx.createMediaStreamSource(next);
+      nextSource.connect(node); source.disconnect();
+      stream.getTracks().forEach((t) => t.stop());
+      stream = next; source = nextSource;
+      stream.getAudioTracks()[0].addEventListener("ended", stop);
+    } catch (e) {
+      next?.getTracks().forEach((t) => t.stop());
+      if (ctx) alert(`Still using the previous input. ${audioProblem(e)}`);
+      chosen = before;
+    }
+    $("input").disabled = false;
+  }
+  try { localStorage.setItem("passage-input", JSON.stringify(chosen)); } catch (e) {}
+  listInputs();
+};
+navigator.mediaDevices?.addEventListener?.("devicechange", listInputs);
+listInputs();
 $("stop").onclick = stop;
 // On the cloud server, ending also switches the GPU off at once instead of
 // after 15 quiet minutes. (On the Mac, just close Passage there.)

@@ -96,7 +96,8 @@ a laptop at the sound desk, a phone, or a Chrome tab playing a recording.
 1. Open the front address (shown in the *Deploy to the cloud* workflow's
    summary) at `/host`, enter the host PIN and press **Start the service**.
    The server takes a minute or two to wake up.
-2. Press **Use microphone** (or **Share tab audio** on desktop Chrome/Edge).
+2. Choose the audio input (a sound desk, microphone or virtual device) and
+   press **Use this input** (or **Share tab audio** on desktop Chrome/Edge).
    Keep the page open. It shows the words going out in every language; click
    one to put that language on the OBS captions.
 3. Listeners open janetlee.me/passage. OBS uses `<front address>/display/active`.
